@@ -2,7 +2,7 @@
 
 Dokumen ini menjelaskan prosedur penggunaan output component untuk
 `d_st = 3` (Old Lighting Pole), alur kerjanya, class yang perlu diakses oleh
-backend, struktur data yang dipakai frontend, serta adapter nomor `1-104`
+backend, struktur data yang dipakai frontend, serta adapter nomor `1-100`
 untuk report legacy.
 
 ## 1. Tujuan dan batas tanggung jawab
@@ -191,7 +191,7 @@ Urutan internalnya:
 5. Membentuk list Arm/Arm Object melalui `_arm_outputs()`.
 6. Membentuk hasil setiap evaluation height melalui
    `_evaluated_position_output()`.
-7. Membentuk adapter report `1-104` melalui `_numbered_output()`.
+7. Membentuk adapter report Case 3 `1-100` melalui `_numbered_output()`.
 8. Mengembalikan immutable `Standard3Output`.
 
 Private methods hanya detail implementasi mapper dan bukan public API.
@@ -353,7 +353,7 @@ Key penting `totals`:
 | `status_code` | `OK`/`NG` | Machine-readable status |
 | `status_display` | `O.K`/`N.G` | Legacy display status |
 
-## 8. Numbered output 1-104
+## 8. Numbered output 1-100
 
 `numbered_output` adalah adapter untuk template PDF lama. Semantic output tetap
 menjadi kontrak utama backend/frontend.
@@ -413,42 +413,41 @@ Nomor 21-39 mengikuti dua row pada template contoh: Arm Body dan satu AO.
 Jika satu Arm mempunyai lebih banyak AO, frontend harus menggunakan
 `arms[].objects[]` untuk membuat row tambahan.
 
-### 8.4 Pole section dan load table: 50-91
+### 8.4 Pole section dan load table: 50-87
 
 | Nomor | Nilai |
 |---:|---|
 | 50-53 | Diameter, thickness, material, section modulus pada evaluation point |
-| 54-57 | Empat nama row template legacy |
-| 58-61 | Unit FixLoad |
-| 62-65 | FixLoad quantity |
-| 66-69 | Total FixLoad per row |
-| 70 | Total vertical FixLoad |
-| 71-74 | Projected area per row |
-| 75-78 | Cf per row |
-| 79-82 | Unit wind load |
-| 83-86 | Wind-load quantity |
-| 87-90 | Total wind load per row |
-| 91 | Total ordinary wind load |
+| 54-57 | Unit FixLoad: ArmPart, OHW, upper Pole, lowest Pole |
+| 58-61 | FixLoad quantity per row |
+| 62-65 | Total FixLoad per row |
+| 66 | Total vertical FixLoad |
+| 67-70 | Projected area per row |
+| 71-74 | Cf per row |
+| 75-78 | Unit wind load |
+| 79-82 | Wind-load quantity |
+| 83-86 | Total wind load per row |
+| 87 | Total ordinary wind load |
 
 Area dan Cf pada setiap row `ARM` harus blank/`null`. Untuk template yang
 mempunyai lebih dari empat row, gunakan `evaluated_positions[].load_rows[]`.
 
-### 8.5 Pole moment, stress, dan summary: 92-104
+### 8.5 Pole moment, stress, dan summary: 88-100
 
 | Nomor | Nilai |
 |---:|---|
-| 92 | Moment due to Arm FixLoad (N.m) |
-| 93 | Ordinary wind moment (N.m) |
-| 94 | OHW tension moment (N.m) |
-| 95 | Combined moment (N.m) |
-| 96-97 | Calculated Pole bending stress (N/mm2) |
-| 98 | Pole allowable stress (N/mm2) |
-| 99 | Pole utilization |
-| 100 | `"< 1.0"` untuk OK atau `"> 1.0"` untuk NG |
-| 101 | `"・・・O.K"` atau `"・・・N.G"` |
-| 102 | Summary vertical load (N) |
-| 103 | Summary resultant horizontal load (N) |
-| 104 | Summary combined moment (N.m) |
+| 88 | Moment due to Arm FixLoad (N.m) |
+| 89 | Ordinary wind moment (N.m) |
+| 90 | OHW tension moment (N.m) |
+| 91 | Combined moment (N.m) |
+| 92-93 | Calculated Pole bending stress (N/mm2) |
+| 94 | Pole allowable stress (N/mm2) |
+| 95 | Pole utilization |
+| 96 | `"< 1.0"` untuk OK atau `"> 1.0"` untuk NG |
+| 97 | `"・・・O.K"` atau `"・・・N.G"` |
+| 98 | Summary vertical load (N) |
+| 99 | Summary resultant horizontal load (N) |
+| 100 | Summary combined moment (N.m) |
 
 ## 9. Semantic output vs numbered output
 
@@ -508,8 +507,8 @@ Adapter report mengubahnya menjadi:
 {
   "48": "< 1.0",
   "49": "・・・O.K",
-  "100": "< 1.0",
-  "101": "・・・O.K"
+  "96": "< 1.0",
+  "97": "・・・O.K"
 }
 ```
 
@@ -549,7 +548,7 @@ Test output saat ini memverifikasi:
 - d_st 8 ditolak secara eksplisit;
 - payload dapat diserialisasi menjadi JSON;
 - collection mengikuti input manual;
-- nomor 1-104 tersedia;
+- nomor 1-100 tersedia sesuai template Case 3;
 - nilai utama Case 3 tidak berubah;
 - status legacy OK dan NG benar;
 - semantic key memuat unit.

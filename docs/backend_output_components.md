@@ -56,7 +56,7 @@ Payload utama berisi:
   safety result;
 - `evaluated_positions`: list dinamis hasil tiap evaluation height dengan
   load rows dinamis untuk Arm, Direct Object, OHW, dan Pole;
-- `numbered_output`: adapter nomor 1 sampai 104 untuk template PDF lama.
+- `numbered_output`: adapter nomor 1 sampai 100 untuk template PDF Case 3.
 
 Nama semantic key selalu mencantumkan unit, misalnya `_m`, `_mm`, `_m2`,
 `_n`, `_nm`, `_n_mm2`, atau `_kg_m`. `status_code` memakai `OK`/`NG`, sedangkan

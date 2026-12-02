@@ -3,14 +3,20 @@
 Run from the ``python_calc`` directory::
 
     python manual_check.py
+    python manual_check.py --d-st 3 --output report-json
+    python manual_check.py --d-st 3 --output numbered-output
 
 Set ``SELECTED_D_ST`` to 1, 2, 3, 4, 5, 6, 7, or 9, then edit only the
 matching ``build_d_st_*_input`` function. Only d_st 3 currently contains the
 previous example. Other standards intentionally stop until VBA input is added,
 so placeholder values cannot be mistaken for approved engineering input.
+
+For d_st 3, ``report-json`` prints the semantic backend payload plus the Case 3
+PDF adapter. ``numbered-output`` prints only report slots 1 through 100.
 """
 
 from dataclasses import dataclass
+import argparse
 import json
 from pprint import pprint
 
@@ -28,13 +34,14 @@ from domain.arm import Arm, ArmAssembly, ArmLoadObject, ArmPart
 from domain.conditions import SeismicCondition
 from domain.direct_object import DirectObject
 from domain.loads import OverdesignFactor
+from domain.opening_part import BoxTypeOpeningPart, OpeningPartMomentSource
 from domain.overhead_wire import OverheadWire
 from domain.pole import PoleObject
 from domain.standards import DesignStandardFactory
 
 
 # Change only this value to select the manual-check standard.
-SELECTED_D_ST = 7
+SELECTED_D_ST = 3
 
 
 class ManualInputNotConfiguredError(RuntimeError):
@@ -53,6 +60,7 @@ class ManualScenario:
     direct_objects: tuple[DirectObject, ...] = ()
     overhead_wires: tuple[OverheadWire, ...] = ()
     arm_assembly: ArmAssembly | None = None
+    opening_parts: tuple[BoxTypeOpeningPart, ...] = ()
     base_elevation_m: float = 0.0
     pole_overdesign_factor: float = 1.0
 
@@ -277,6 +285,18 @@ def build_d_st_3_input() -> ManualScenario:
             ),
         )
     )
+    opening_parts = (
+        BoxTypeOpeningPart(
+            name="Box Type Opening Part",
+            # Manual input is 450 mm; the calculation engine uses metres.
+            evaluation_height_m=0.45,
+            box_width_mm=150,
+            opening_width_mm=130,
+            box_dehaba_mm=15,
+            box_thickness_mm=4.5,
+            moment_source=OpeningPartMomentSource.LOWEST_EVALUATED_HEIGHT,
+        ),
+    )
     return ManualScenario(
         design_standard=3,
         title="Old Lighting Pole - Case 3 Pole + Arm + AO + OHW",
@@ -285,6 +305,7 @@ def build_d_st_3_input() -> ManualScenario:
         poles=poles,
         overhead_wires=overhead_wires,
         arm_assembly=arm_assembly,
+        opening_parts=opening_parts,
         pole_overdesign_factor=1.0,
         include_oblique_wind=False,
     )
@@ -494,6 +515,7 @@ def build_workflow(scenario: ManualScenario):
         return Standard34CalculationWorkflow(
             **common,
             arm_assembly=scenario.arm_assembly,
+            opening_parts=scenario.opening_parts,
         )
 
     if scenario.arm_assembly is None:
@@ -619,11 +641,46 @@ def run_manual_check(selected_d_st: int = SELECTED_D_ST) -> None:
 
     scenario = builder()
     workflow = build_workflow(scenario)
-    results = CalculationService(workflow).calculate(
-        scenario.evaluated_positions_m
-    )
+    service = CalculationService(workflow)
+    opening_part_results = ()
+    if scenario.design_standard == 3 and scenario.opening_parts:
+        bundle = service.calculate_with_opening_parts(
+            scenario.evaluated_positions_m
+        )
+        results = bundle.evaluated_position_results
+        opening_part_results = bundle.opening_part_results
+    else:
+        results = service.calculate(scenario.evaluated_positions_m)
     for result in results:
         print_calculation_result(scenario, result)
+
+    for item in opening_part_results:
+        calculation = item.calculation
+        section = calculation.section_properties
+        print()
+        print("=" * 100)
+        print(f"OPENING PART | {item.opening_part_name}")
+        print("=" * 100)
+        print(f"  Evaluation height    : {item.evaluation_height_m:.3f} m")
+        print(f"  Moment source        : {item.moment_source}")
+        print(f"  Moment height        : {item.moment_evaluation_height_m:.3f} m")
+        print(f"  Maximum moment       : {item.max_bending_moment_nm:.3f} N.m")
+        print(f"  Pole                 : {item.evaluated_pole_name}")
+        print(f"  Diameter             : {item.pole_diameter_mm:.3f} mm")
+        print(f"  Thickness            : {item.pole_thickness_mm:.3f} mm")
+        print(
+            f"  Governing section    : "
+            f"{section.governing_section_modulus_name} = "
+            f"{section.governing_section_modulus_cm3:.3f} cm3"
+        )
+        print(
+            f"  Bending stress       : "
+            f"{calculation.bending_stress_n_mm2:.3f} N/mm2"
+        )
+        print(f"  Allowable stress     : {calculation.allowable_bending_n_mm2:.3f} N/mm2")
+        print(f"  Safety factor        : {calculation.safety_factor:.3f}")
+        print(f"  Status               : {calculation.status}")
+        print(f"  Engineering note     : {item.engineering_note}")
 
 
 def build_manual_output(selected_d_st: int = SELECTED_D_ST):
@@ -657,14 +714,76 @@ def print_manual_output_json(selected_d_st: int = SELECTED_D_ST) -> None:
     print(
         json.dumps(
             build_manual_output(selected_d_st).to_dict(),
-            ensure_ascii=False,
+            ensure_ascii=True,
             indent=2,
         )
     )
 
 
+def print_manual_numbered_output(selected_d_st: int = SELECTED_D_ST) -> None:
+    """Print only the numbered PDF mapping in report-number order."""
+
+    output = build_manual_output(selected_d_st)
+    if output.numbered_output is None:
+        print(
+            json.dumps(
+                {
+                    "design_standard": output.design_standard,
+                    "status": output.status,
+                    "numbered_output": None,
+                },
+                ensure_ascii=True,
+                indent=2,
+            )
+        )
+        return
+    print(
+        json.dumps(
+            {
+                "design_standard": output.design_standard,
+                "report_case": "CASE_3_ARM_AND_OVERHEAD_WIRE",
+                "numbered_output": {
+                    str(number): output.numbered_output[number]
+                    for number in sorted(output.numbered_output)
+                },
+            },
+            ensure_ascii=True,
+            indent=2,
+        )
+    )
+
+
+def _parse_cli_arguments():
+    parser = argparse.ArgumentParser(
+        description="Run a design-standard manual calculation or report mapping."
+    )
+    parser.add_argument(
+        "--d-st",
+        type=int,
+        default=SELECTED_D_ST,
+        choices=tuple(SCENARIO_BUILDERS),
+        help="Design-standard code to run.",
+    )
+    parser.add_argument(
+        "--output",
+        choices=("calculation", "report-json", "numbered-output"),
+        default="calculation",
+        help=(
+            "calculation prints engineering results; report-json prints the "
+            "complete backend payload; numbered-output prints PDF slots only."
+        ),
+    )
+    return parser.parse_args()
+
+
 if __name__ == "__main__":
+    arguments = _parse_cli_arguments()
     try:
-        run_manual_check()
+        if arguments.output == "report-json":
+            print_manual_output_json(arguments.d_st)
+        elif arguments.output == "numbered-output":
+            print_manual_numbered_output(arguments.d_st)
+        else:
+            run_manual_check(arguments.d_st)
     except ManualInputNotConfiguredError as error:
         print(error)

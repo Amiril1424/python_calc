@@ -289,7 +289,7 @@ class Standard3OutputMapper:
 
     def _numbered_output(self, *, source, first, wind_speed, wind_pressure,
                          wires, arms, positions):
-        numbered = {number: None for number in range(1, 105)}
+        numbered = {number: None for number in range(1, 101)}
         allowable = first.direction_results[0].bending_stress.short_term_allowable_bending_n_mm2
         air_density = float(
             first.design_standard.wind_pressure_policy.air_density_kg_m3
@@ -339,30 +339,30 @@ class Standard3OutputMapper:
         numbered.update({
             50: position["diameter_mm"], 51: position["thickness_mm"],
             52: position["material"], 53: position["section_modulus_cm3"],
-            70: totals["vertical_fix_load_n"], 91: totals["ordinary_wind_load_n"],
-            92: totals["moment_due_to_arm_fix_load_nm"],
-            93: totals["ordinary_wind_moment_nm"],
-            94: totals["wire_tension_moment_nm"],
-            95: totals["combined_moment_nm"],
-            96: totals["bending_stress_n_mm2"],
-            97: totals["bending_stress_n_mm2"],
-            98: totals["allowable_stress_n_mm2"],
-            99: totals["utilization_ratio"],
-            100: _legacy_limit_text(totals["status_code"]),
-            101: _legacy_status_text(totals["status_code"]),
-            102: totals["vertical_fix_load_n"],
-            103: totals["resultant_horizontal_load_n"],
-            104: totals["combined_moment_nm"],
+            66: totals["vertical_fix_load_n"],
+            87: totals["ordinary_wind_load_n"],
+            88: totals["moment_due_to_arm_fix_load_nm"],
+            89: totals["ordinary_wind_moment_nm"],
+            90: totals["wire_tension_moment_nm"],
+            91: totals["combined_moment_nm"],
+            92: totals["bending_stress_n_mm2"],
+            93: totals["bending_stress_n_mm2"],
+            94: totals["allowable_stress_n_mm2"],
+            95: totals["utilization_ratio"],
+            96: _legacy_limit_text(totals["status_code"]),
+            97: _legacy_status_text(totals["status_code"]),
+            98: totals["vertical_fix_load_n"],
+            99: totals["resultant_horizontal_load_n"],
+            100: totals["combined_moment_nm"],
         })
         slots = position["load_rows"][:4]
         for index, row in enumerate(slots):
-            numbered[54 + index] = row["name"]
-            numbered[58 + index] = row["fix_load_n"]
-            numbered[62 + index] = row["quantity"]
-            numbered[66 + index] = row["fix_load_n"]
-            numbered[71 + index] = row.get("projected_area_m2")
-            numbered[75 + index] = row.get("wind_coefficient")
-            numbered[79 + index] = row["wind_load_n"]
-            numbered[83 + index] = row["quantity"]
-            numbered[87 + index] = row["wind_load_n"]
+            numbered[54 + index] = row["fix_load_n"]
+            numbered[58 + index] = row["quantity"]
+            numbered[62 + index] = row["fix_load_n"]
+            numbered[67 + index] = row.get("projected_area_m2")
+            numbered[71 + index] = row.get("wind_coefficient")
+            numbered[75 + index] = row["wind_load_n"]
+            numbered[79 + index] = row["quantity"]
+            numbered[83 + index] = row["wind_load_n"]
         return numbered

@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from calculation.opening_part import OpeningPartPolicy
 from calculation.rounding import RoundingPolicy
 from calculation.seismic import SeismicPolicy
 from calculation.stress import StressPolicy
@@ -23,3 +24,4 @@ class DesignStandard:
     seismic_policy: SeismicPolicy
     stress_policy: StressPolicy
     rounding_policy: RoundingPolicy
+    opening_part_policy: OpeningPartPolicy

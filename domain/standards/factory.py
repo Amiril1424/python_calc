@@ -1,5 +1,6 @@
 """Factory for complete, explicit design-standard configurations."""
 
+from calculation.opening_part import opening_part_policy_for
 from calculation.rounding import rounding_policy_for
 from calculation.seismic import seismic_policy_for
 from calculation.stress import (
@@ -105,4 +106,5 @@ class DesignStandardFactory:
             ),
             stress_policy=_stress_policy_for(standard),
             rounding_policy=rounding_policy_for(standard),
+            opening_part_policy=opening_part_policy_for(standard),
         )

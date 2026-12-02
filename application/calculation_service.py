@@ -3,6 +3,7 @@
 from collections.abc import Iterable
 
 from calculation.result import (
+    Standard3CalculationBundle,
     Standard126CalculationResult,
     Standard34CalculationResult,
     Standard5CalculationResult,
@@ -63,5 +64,19 @@ class CalculationService:
             raise ValueError("At least one EvaluatedPosition is required")
         return tuple(
             self.workflow.calculate_at(position) for position in positions
+        )
+
+    def calculate_with_opening_parts(
+        self,
+        evaluated_positions_m: Iterable[float],
+    ) -> Standard3CalculationBundle:
+        """Run the integrated d_st=3 Opening Part workflow."""
+
+        if not isinstance(self.workflow, Standard34CalculationWorkflow):
+            raise TypeError(
+                "Opening Part calculation requires Standard34CalculationWorkflow"
+            )
+        return self.workflow.calculate_with_opening_parts(
+            evaluated_positions_m
         )
 

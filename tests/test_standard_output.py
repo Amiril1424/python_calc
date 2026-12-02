@@ -48,7 +48,7 @@ class Standard3OutputMapperTests(unittest.TestCase):
         )
 
     def test_numbered_mapping_contains_every_pdf_slot(self):
-        self.assertEqual(set(self.output.numbered_output), set(range(1, 105)))
+        self.assertEqual(set(self.output.numbered_output), set(range(1, 101)))
         expected = {
             1: 60.0,
             2: 1.23,
@@ -63,22 +63,38 @@ class Standard3OutputMapperTests(unittest.TestCase):
             48: "< 1.0",
             49: "・・・O.K",
             53: 89.81,
-            70: 1343.4,
-            91: 2398.4,
-            92: 25.5,
-            94: 6382.8,
-            95: 13992.1,
-            96: 155.8,
-            99: 0.663,
-            100: "< 1.0",
-            101: "・・・O.K",
-            102: 1343.4,
-            103: 2623.7,
-            104: 13992.1,
+            66: 1343.4,
+            87: 2398.4,
+            88: 25.5,
+            90: 6382.8,
+            91: 13992.1,
+            92: 155.8,
+            95: 0.663,
+            96: "< 1.0",
+            97: "・・・O.K",
+            98: 1343.4,
+            99: 2623.7,
+            100: 13992.1,
         }
         for number, value in expected.items():
             with self.subTest(number=number):
                 self.assertEqual(self.output.numbered_output[number], value)
+
+    def test_pole_rows_follow_case_three_pdf_mapping(self):
+        numbered = self.output.numbered_output
+
+        self.assertEqual(
+            tuple(numbered[index] for index in range(54, 58)),
+            (146.7, 9.3, 1170.9, 16.5),
+        )
+        self.assertEqual(
+            tuple(numbered[index] for index in range(58, 62)),
+            (1, 1, 1, 1),
+        )
+        self.assertIsNone(numbered[67])
+        self.assertIsNone(numbered[71])
+        self.assertEqual(numbered[68], 0.058)
+        self.assertEqual(numbered[72], 1.0)
 
     def test_semantic_keys_always_include_units(self):
         position = self.output.evaluated_positions[0]

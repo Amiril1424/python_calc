@@ -6,6 +6,10 @@ from typing import TYPE_CHECKING
 from domain.pole import PoleSectionProperties
 
 if TYPE_CHECKING:
+    from calculation.opening_part.standard_3 import (
+        BoxTypeOpeningPartResult,
+        RTypeOpeningPartResult,
+    )
     from calculation.stress import CompressionBendingStressResult
     from calculation.stress import LargeSignPoleStressResult
     from calculation.stress import NewJILPoleStressResult
@@ -482,6 +486,33 @@ class Standard34CalculationResult:
     overhead_wire_aggregation: OverheadWireAggregationResult
     direction_results: tuple[Standard34DirectionResult, ...]
     arm_aggregation: ArmAggregationResult | None = None
+
+
+@dataclass(frozen=True)
+class Standard3OpeningPartEvaluationResult:
+    """One Opening Part evaluated from the shared d_st=3 workflow."""
+
+    opening_part_name: str
+    evaluation_height_m: float
+    moment_source: str
+    moment_evaluation_height_m: float
+    max_bending_moment_nm: float
+    evaluated_pole_name: str
+    material_name: str
+    pole_diameter_mm: float
+    pole_thickness_mm: float
+    engineering_note: str
+    calculation: "BoxTypeOpeningPartResult | RTypeOpeningPartResult"
+
+
+@dataclass(frozen=True)
+class Standard3CalculationBundle:
+    """d_st=3 evaluated positions and Opening Part checks from one run."""
+
+    requested_evaluated_positions_m: tuple[float, ...]
+    calculated_evaluated_positions_m: tuple[float, ...]
+    evaluated_position_results: tuple[Standard34CalculationResult, ...]
+    opening_part_results: tuple[Standard3OpeningPartEvaluationResult, ...]
 
 
 @dataclass(frozen=True)
