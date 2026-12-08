@@ -42,9 +42,36 @@ class Standard3OutputMapperTests(unittest.TestCase):
         self.assertEqual(len(self.output.arms), 1)
         self.assertEqual(len(self.output.arms[0]["objects"]), 2)
         self.assertEqual(len(self.output.evaluated_positions), 1)
+        self.assertEqual(len(self.output.opening_parts), 1)
+        self.assertEqual(len(self.output.baseplates), 1)
         self.assertEqual(
             len(self.output.evaluated_positions[0]["load_rows"]),
             4,
+        )
+
+    def test_baseplate_output_contains_semantic_and_numbered_results(self):
+        baseplate = self.output.baseplates[0]
+        self.assertEqual(baseplate["baseplate_type"], "SQUARE_4_RIB_4_BOLT")
+        self.assertEqual(baseplate["evaluation_height_m"], 0.0)
+        self.assertEqual(baseplate["max_combined_moment_nm"], 13992.1)
+        self.assertEqual(baseplate["anchor_bolt"]["total_bolt_count"], 4)
+        self.assertEqual(baseplate["anchor_bolt"]["tension_side_bolt_count"], 2)
+        self.assertEqual(
+            baseplate["anchor_bolt"]["cross_section_area_per_bolt_cm2"],
+            4.52,
+        )
+        self.assertEqual(set(baseplate["numbered_output"]), set(range(1, 39)))
+        self.assertEqual(baseplate["numbered_output"][1], 13992.1)
+        self.assertEqual(baseplate["numbered_output"][38], "O.K")
+
+    def test_opening_part_report_note_is_created_by_mapper(self):
+        opening = self.output.opening_parts[0]
+        self.assertEqual(opening["moment_source"], "LOWEST_EVALUATED_HEIGHT")
+        self.assertEqual(opening["critical_section_axis"], "Zy1")
+        self.assertEqual(
+            opening["engineering_note"],
+            "安全側として、地際部の応力を採用し"
+            "最弱断面方向にて検討する。(Zy1)",
         )
 
     def test_numbered_mapping_contains_every_pdf_slot(self):

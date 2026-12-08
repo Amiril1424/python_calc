@@ -1,5 +1,6 @@
 """Factory for complete, explicit design-standard configurations."""
 
+from calculation.baseplate import baseplate_policy_for
 from calculation.opening_part import opening_part_policy_for
 from calculation.rounding import rounding_policy_for
 from calculation.seismic import seismic_policy_for
@@ -83,6 +84,7 @@ class DesignStandardFactory:
                 )
             include_oblique = bool(include_oblique_wind)
 
+        rounding_policy = rounding_policy_for(standard)
         return DesignStandard(
             code=standard,
             name=_STANDARD_NAMES[standard],
@@ -105,6 +107,10 @@ class DesignStandardFactory:
                 enable_optional_seismic=enable_optional_seismic,
             ),
             stress_policy=_stress_policy_for(standard),
-            rounding_policy=rounding_policy_for(standard),
+            rounding_policy=rounding_policy,
             opening_part_policy=opening_part_policy_for(standard),
+            baseplate_policy=baseplate_policy_for(
+                standard,
+                rounding_policy=rounding_policy,
+            ),
         )

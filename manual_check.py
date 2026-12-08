@@ -22,6 +22,8 @@ from pprint import pprint
 
 from application.calculation_service import CalculationService
 from application.output import Standard3OutputSource, StandardOutputMapperFactory
+from application.output.standard_3 import Standard3OutputMapper
+from calculation.baseplate.standard_3 import Standard3BaseplateCalculationInput
 from calculation.pole_assembly import PoleAssembly
 from calculation.standard_126_workflow import Standard126CalculationWorkflow
 from calculation.standard_34_workflow import Standard34CalculationWorkflow
@@ -31,6 +33,13 @@ from calculation.standard_arm_workflows import (
     Standard9CalculationWorkflow,
 )
 from domain.arm import Arm, ArmAssembly, ArmLoadObject, ArmPart
+from domain.baseplate import (
+    ImplementedStandard3Baseplate,
+    Round4Rib4BoltBaseplate,
+    Square4Rib4BoltBaseplate,
+    Square8Rib4BoltBaseplate,
+    Square8Rib8BoltBaseplate,
+)
 from domain.conditions import SeismicCondition
 from domain.direct_object import DirectObject
 from domain.loads import OverdesignFactor
@@ -38,6 +47,7 @@ from domain.opening_part import BoxTypeOpeningPart, OpeningPartMomentSource
 from domain.overhead_wire import OverheadWire
 from domain.pole import PoleObject
 from domain.standards import DesignStandardFactory
+from calculation.result import Standard3BaseplateEvaluationResult
 
 
 # Change only this value to select the manual-check standard.
@@ -61,6 +71,7 @@ class ManualScenario:
     overhead_wires: tuple[OverheadWire, ...] = ()
     arm_assembly: ArmAssembly | None = None
     opening_parts: tuple[BoxTypeOpeningPart, ...] = ()
+    baseplates: tuple[ImplementedStandard3Baseplate, ...] = ()
     base_elevation_m: float = 0.0
     pole_overdesign_factor: float = 1.0
 
@@ -297,6 +308,16 @@ def build_d_st_3_input() -> ManualScenario:
             moment_source=OpeningPartMomentSource.LOWEST_EVALUATED_HEIGHT,
         ),
     )
+    baseplates = (
+        Square4Rib4BoltBaseplate(
+            name="Square Baseplate 4 Rib 4 Bolt",
+            width_mm=350,
+            bolt_pitch_mm=250,
+            plate_thickness_mm=25,
+            bolt_diameter_mm=24,
+            concrete_strength_n_mm2=18,
+        ),
+    )
     return ManualScenario(
         design_standard=3,
         title="Old Lighting Pole - Case 3 Pole + Arm + AO + OHW",
@@ -306,6 +327,7 @@ def build_d_st_3_input() -> ManualScenario:
         overhead_wires=overhead_wires,
         arm_assembly=arm_assembly,
         opening_parts=opening_parts,
+        baseplates=baseplates,
         pole_overdesign_factor=1.0,
         include_oblique_wind=False,
     )
@@ -516,6 +538,7 @@ def build_workflow(scenario: ManualScenario):
             **common,
             arm_assembly=scenario.arm_assembly,
             opening_parts=scenario.opening_parts,
+            baseplates=scenario.baseplates,
         )
 
     if scenario.arm_assembly is None:
@@ -534,153 +557,9 @@ def build_workflow(scenario: ManualScenario):
     )
 
 
-def print_calculation_result(scenario: ManualScenario, result) -> None:
-    """Print calculation values for comparison, without report selection."""
-    evaluated = getattr(result, "evaluated_position_result", result)
-    print()
-    print("=" * 100)
-    print(
-        f"d_st = {scenario.design_standard} | {scenario.title} | "
-        f"EvaluatedPosition = {evaluated.evaluated_position_m:.3f} m"
-    )
-    print("=" * 100)
-    section = evaluated.section_properties
-    print("\nSECTION")
-    print(f"  Pole                 : {evaluated.evaluated_pole_name}")
-    print(f"  Material             : {evaluated.material_name}")
-    print(f"  Diameter             : {section.diameter_mm:.3f} mm")
-    print(f"  Thickness            : {section.thickness_mm:.3f} mm")
-    print(f"  Cross-section area   : {section.cross_section_area_cm2:.3f} cm2")
-    print(f"  Moment of inertia    : {section.moment_of_inertia_cm4:.3f} cm4")
-    print(f"  Radius of gyration   : {section.radius_of_gyration_cm:.3f} cm")
-    print(f"  Section modulus      : {section.section_modulus_cm3:.3f} cm3")
-
-    print("\nTOTAL LOAD")
-    print(f"  FixLoad              : {evaluated.total_fix_load_n:.3f} N")
-    if hasattr(evaluated, "total_seismic_load_n"):
-        print(f"  Seismic load         : {evaluated.total_seismic_load_n:.3f} N")
-        print(f"  Seismic moment       : {evaluated.total_seismic_moment_nm:.3f} N.m")
-
-    print("\nOBJECT GROUP AGGREGATION")
-    aggregations = (
-        ("Pole", result.pole_aggregation, "pole_results"),
-        ("Direct Object", result.direct_object_aggregation, "direct_object_results"),
-        ("OHW", result.overhead_wire_aggregation, "wire_results"),
-        ("Arm", getattr(result, "arm_aggregation", None), "arm_results"),
-    )
-    for name, aggregation, items_attribute in aggregations:
-        if aggregation is None:
-            print(f"  {name:<14}: not used")
-            continue
-        items = getattr(aggregation, items_attribute)
-        fix_load = getattr(aggregation, "total_fix_load_n", 0.0)
-        seismic = getattr(aggregation, "total_seismic_load_n", 0.0)
-        print(
-            f"  {name:<14}: count={len(items)}, "
-            f"FixLoad={fix_load:.3f} N, Seismic={seismic:.3f} N"
-        )
-
-    directions = getattr(result, "direction_results", None)
-    if directions is None:
-        directions = evaluated.directional_results
-
-    print("\nDIRECTION RESULTS")
-    for item in directions:
-        name = getattr(item, "wind_case_name", getattr(item, "direction", "?"))
-        angle_deg = getattr(item, "wind_direction_deg", None)
-        angle_text = "" if angle_deg is None else f" ({angle_deg:.0f} deg)"
-        wind = getattr(
-            item,
-            "resultant_wind_load_n",
-            getattr(item, "total_wind_load_n", 0.0),
-        )
-        moment = getattr(item, "combined_wind_moment_nm", 0.0)
-        torque = getattr(item, "wind_torsional_moment_nm", None)
-        text = (
-            f"  {name}{angle_text}: Wind={wind:.3f} N, "
-            f"Moment={moment:.3f} N.m"
-        )
-        if torque is not None:
-            text += f", Torque={torque:.3f} N.m"
-        bending = getattr(item, "bending_stress", None)
-        if bending is not None:
-            text += (
-                f", Stress={bending.bending_stress_n_mm2:.3f} N/mm2, "
-                f"Utilization={bending.safety_factor:.3f}, "
-                f"Status={bending.status}"
-            )
-        print(text)
-
-    arm = getattr(result, "arm_aggregation", None)
-    if arm is not None and arm.arm_results:
-        print("\nARM SAFETY")
-        for item in arm.arm_results:
-            safety = item.wind_combination_safety
-            print(
-                f"  {item.arm_name}: Z={item.installation_height_m:.3f} m, "
-                f"FixMoment={item.total_fix_load_moment_at_arm_support_nm:.3f} N.m, "
-                f"WindMoment={item.total_wind_moment_at_arm_support_nm:.3f} N.m, "
-                f"Stress={safety.bending_stress_n_mm2:.3f} N/mm2, "
-                f"Utilization={safety.utilization_ratio:.3f}, "
-                f"Status={safety.status}"
-            )
-
-    stress_result = getattr(result, "stress_result", None)
-    if stress_result is not None:
-        print("\nSTRESS RESULT")
-        pprint(stress_result, sort_dicts=False, width=140)
-
-
 def run_manual_check(selected_d_st: int = SELECTED_D_ST) -> None:
-    """Run only the selected standard and all its evaluated positions."""
-    try:
-        builder = SCENARIO_BUILDERS[int(selected_d_st)]
-    except (KeyError, ValueError, TypeError):
-        supported = ", ".join(str(code) for code in SCENARIO_BUILDERS)
-        raise ValueError(f"SELECTED_D_ST harus salah satu dari: {supported}") from None
-
-    scenario = builder()
-    workflow = build_workflow(scenario)
-    service = CalculationService(workflow)
-    opening_part_results = ()
-    if scenario.design_standard == 3 and scenario.opening_parts:
-        bundle = service.calculate_with_opening_parts(
-            scenario.evaluated_positions_m
-        )
-        results = bundle.evaluated_position_results
-        opening_part_results = bundle.opening_part_results
-    else:
-        results = service.calculate(scenario.evaluated_positions_m)
-    for result in results:
-        print_calculation_result(scenario, result)
-
-    for item in opening_part_results:
-        calculation = item.calculation
-        section = calculation.section_properties
-        print()
-        print("=" * 100)
-        print(f"OPENING PART | {item.opening_part_name}")
-        print("=" * 100)
-        print(f"  Evaluation height    : {item.evaluation_height_m:.3f} m")
-        print(f"  Moment source        : {item.moment_source}")
-        print(f"  Moment height        : {item.moment_evaluation_height_m:.3f} m")
-        print(f"  Maximum moment       : {item.max_bending_moment_nm:.3f} N.m")
-        print(f"  Pole                 : {item.evaluated_pole_name}")
-        print(f"  Diameter             : {item.pole_diameter_mm:.3f} mm")
-        print(f"  Thickness            : {item.pole_thickness_mm:.3f} mm")
-        print(
-            f"  Governing section    : "
-            f"{section.governing_section_modulus_name} = "
-            f"{section.governing_section_modulus_cm3:.3f} cm3"
-        )
-        print(
-            f"  Bending stress       : "
-            f"{calculation.bending_stress_n_mm2:.3f} N/mm2"
-        )
-        print(f"  Allowable stress     : {calculation.allowable_bending_n_mm2:.3f} N/mm2")
-        print(f"  Safety factor        : {calculation.safety_factor:.3f}")
-        print(f"  Status               : {calculation.status}")
-        print(f"  Engineering note     : {item.engineering_note}")
+    """Print only the selected standard's mapped output."""
+    pprint(build_manual_output(selected_d_st).to_dict(), sort_dicts=False, width=140)
 
 
 def build_manual_output(selected_d_st: int = SELECTED_D_ST):
@@ -692,9 +571,23 @@ def build_manual_output(selected_d_st: int = SELECTED_D_ST):
         raise ValueError(f"SELECTED_D_ST harus salah satu dari: {supported}") from None
 
     scenario = builder()
-    results = CalculationService(build_workflow(scenario)).calculate(
-        scenario.evaluated_positions_m
-    )
+    service = CalculationService(build_workflow(scenario))
+    opening_part_results = ()
+    baseplate_results = ()
+    if scenario.design_standard == 3 and scenario.opening_parts:
+        bundle = service.calculate_with_opening_parts(
+            scenario.evaluated_positions_m
+        )
+        results = bundle.evaluated_position_results
+        opening_part_results = bundle.opening_part_results
+    else:
+        results = service.calculate(scenario.evaluated_positions_m)
+    if scenario.design_standard == 3 and scenario.baseplates:
+        baseplate_bundle = service.calculate_with_baseplates(
+            scenario.evaluated_positions_m
+        )
+        results = baseplate_bundle.evaluated_position_results
+        baseplate_results = baseplate_bundle.baseplate_results
     mapper = StandardOutputMapperFactory.create(scenario.design_standard)
     if scenario.design_standard == 3:
         return mapper.map(
@@ -704,6 +597,8 @@ def build_manual_output(selected_d_st: int = SELECTED_D_ST):
                 direct_objects=scenario.direct_objects,
                 overhead_wires=scenario.overhead_wires,
                 arm_assembly=scenario.arm_assembly,
+                opening_part_results=opening_part_results,
+                baseplate_results=baseplate_results,
             )
         )
     return mapper.map()
@@ -746,11 +641,133 @@ def print_manual_numbered_output(selected_d_st: int = SELECTED_D_ST) -> None:
                     str(number): output.numbered_output[number]
                     for number in sorted(output.numbered_output)
                 },
+                "baseplate_numbered_outputs": [
+                    {
+                        "name": item["name"],
+                        "baseplate_type": item["baseplate_type"],
+                        "numbered_output": {
+                            str(number): item["numbered_output"][number]
+                            for number in sorted(item["numbered_output"])
+                        },
+                    }
+                    for item in output.baseplates
+                ],
             },
             ensure_ascii=True,
             indent=2,
         )
     )
+
+
+def build_baseplate_report_reference_comparison() -> tuple[dict, ...]:
+    """Compare four supplied d_st=3 report examples with current rules."""
+
+    standard = DesignStandardFactory.create(3, structure_height_m=10.0)
+    cases = (
+        (
+            Square4Rib4BoltBaseplate(
+                "Square 4 Rib 4 Bolt - Report",
+                350,
+                250,
+                25,
+                24,
+                18,
+            ),
+            5364.9,
+            None,
+            {"anchor_stress_n_mm2": 22.6, "plate_stress_n_mm2": 36.8},
+        ),
+        (
+            Square8Rib4BoltBaseplate(
+                "Square 8 Rib 4 Bolt - Report",
+                350,
+                250,
+                28,
+                24,
+                18,
+                45,
+            ),
+            35556.2,
+            None,
+            {"anchor_stress_n_mm2": 149.7, "plate_stress_n_mm2": 132.7},
+        ),
+        (
+            Square8Rib8BoltBaseplate(
+                "Square 8 Rib 8 Bolt - Report",
+                1000,
+                850,
+                28,
+                30,
+                18,
+                45,
+            ),
+            117865.1,
+            None,
+            {"anchor_stress_n_mm2": 68.7, "plate_stress_n_mm2": 138.2},
+        ),
+        (
+            Round4Rib4BoltBaseplate(
+                "Round 4 Rib 4 Bolt - Report",
+                450,
+                350,
+                22,
+                24,
+                18,
+            ),
+            24977.5,
+            175.0,
+            {"anchor_stress_n_mm2": 105.8, "plate_stress_n_mm2": 168.0},
+        ),
+    )
+    comparisons = []
+    for baseplate, moment, pole_diameter, expected in cases:
+        calculation = standard.baseplate_policy.calculate(
+            Standard3BaseplateCalculationInput(
+                baseplate=baseplate,
+                max_combined_moment_nm=moment,
+                pole_diameter_at_base_mm=pole_diameter,
+            )
+        )
+        evaluation = Standard3BaseplateEvaluationResult(
+            evaluated_position_m=0.0,
+            source_wind_case_name="REPORT_REFERENCE",
+            source_wind_direction_deg=90.0,
+            evaluated_pole_name="REPORT_REFERENCE",
+            pole_diameter_at_base_mm=(
+                0.0 if pole_diameter is None else pole_diameter
+            ),
+            calculation=calculation,
+        )
+        mapped = Standard3OutputMapper.map_baseplate_result(evaluation)
+        actual = {
+            "anchor_stress_n_mm2": (
+                calculation.anchor_bolt.tensile_check.stress_n_mm2
+            ),
+            "plate_stress_n_mm2": calculation.plate_check.stress_n_mm2,
+        }
+        comparisons.append({
+            "baseplate_type": calculation.baseplate_type.value,
+            "report_expected": expected,
+            "python_actual": actual,
+            "difference": {
+                key: round(actual[key] - expected[key], 1)
+                for key in expected
+            },
+            "output": mapped,
+        })
+    return tuple(comparisons)
+
+
+def print_baseplate_report_reference_comparison() -> None:
+    """Print report-versus-Python Baseplate values as JSON."""
+
+    print(json.dumps(
+        {"design_standard": 3, "baseplate_reference_cases": (
+            build_baseplate_report_reference_comparison()
+        )},
+        ensure_ascii=True,
+        indent=2,
+    ))
 
 
 def _parse_cli_arguments():
@@ -766,7 +783,12 @@ def _parse_cli_arguments():
     )
     parser.add_argument(
         "--output",
-        choices=("calculation", "report-json", "numbered-output"),
+        choices=(
+            "calculation",
+            "report-json",
+            "numbered-output",
+            "baseplate-reference",
+        ),
         default="calculation",
         help=(
             "calculation prints engineering results; report-json prints the "
@@ -783,6 +805,10 @@ if __name__ == "__main__":
             print_manual_output_json(arguments.d_st)
         elif arguments.output == "numbered-output":
             print_manual_numbered_output(arguments.d_st)
+        elif arguments.output == "baseplate-reference":
+            if arguments.d_st != 3:
+                raise ValueError("Baseplate reference comparison is only for d_st = 3")
+            print_baseplate_report_reference_comparison()
         else:
             run_manual_check(arguments.d_st)
     except ManualInputNotConfiguredError as error:

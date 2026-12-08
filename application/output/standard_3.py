@@ -1,10 +1,17 @@
 """Confirmed d_st=3 output mapping for the legacy numbered report."""
 
+from dataclasses import asdict
 from math import hypot
 
 from calculation.result import Standard34CalculationResult
 from calculation.rounding import CalculationValueType, rounding_profile_for
 from domain.arm import ArmPart
+from domain.baseplate import (
+    Round4Rib4BoltBaseplate,
+    Square4Rib4BoltBaseplate,
+    Square8Rib4BoltBaseplate,
+    Square8Rib8BoltBaseplate,
+)
 from domain.standards import DesignStandardCode
 
 from .models import Standard3Output, Standard3OutputSource
@@ -51,6 +58,8 @@ class Standard3OutputMapper:
         )
         arms = self._arm_outputs(source)
         wires = self._wire_outputs(source, first)
+        opening_parts = self._opening_part_outputs(source)
+        baseplates = self._baseplate_outputs(source)
         positions = tuple(
             self._evaluated_position_output(result)
             for result in source.calculation_results
@@ -88,9 +97,195 @@ class Standard3OutputMapper:
             },
             overhead_wires=wires,
             arms=arms,
+            opening_parts=opening_parts,
+            baseplates=baseplates,
             evaluated_positions=positions,
             numbered_output=numbered,
         )
+
+    @staticmethod
+    def _opening_part_outputs(source: Standard3OutputSource):
+        outputs = []
+        for item in source.opening_part_results:
+            calculation = item.calculation
+            section = calculation.section_properties
+            if item.moment_source == "LOWEST_EVALUATED_HEIGHT":
+                engineering_note = (
+                    "安全側として、地際部の応力を採用し"
+                    "最弱断面方向にて検討する。"
+                    f"({item.critical_section_axis})"
+                )
+            elif item.moment_source == "ACTUAL_OPENING_HEIGHT":
+                engineering_note = (
+                    "開口部下端での応力を採用し"
+                    "最弱断面方向にて検討する。"
+                    f"({item.critical_section_axis})"
+                )
+            else:
+                raise ValueError(
+                    f"Unsupported Opening Part moment source: {item.moment_source}"
+                )
+            outputs.append({
+                "name": item.opening_part_name,
+                "evaluation_height_m": item.evaluation_height_m,
+                "moment_source": item.moment_source,
+                "moment_evaluation_height_m": item.moment_evaluation_height_m,
+                "max_bending_moment_nm": item.max_bending_moment_nm,
+                "evaluated_pole_name": item.evaluated_pole_name,
+                "material": item.material_name,
+                "pole_diameter_mm": item.pole_diameter_mm,
+                "pole_thickness_mm": item.pole_thickness_mm,
+                "critical_section_axis": item.critical_section_axis,
+                "section_modulus_cm3": (
+                    section.governing_section_modulus_cm3
+                ),
+                "bending_stress_n_mm2": calculation.bending_stress_n_mm2,
+                "allowable_stress_n_mm2": calculation.allowable_bending_n_mm2,
+                "safety_factor": calculation.safety_factor,
+                "status": calculation.status,
+                "engineering_note": engineering_note,
+            })
+        return tuple(outputs)
+
+    @classmethod
+    def _baseplate_outputs(cls, source: Standard3OutputSource):
+        return tuple(
+            cls.map_baseplate_result(item)
+            for item in source.baseplate_results
+        )
+
+    @staticmethod
+    def map_baseplate_result(item):
+        """Map one semantic Baseplate result, including its report slots."""
+
+        result = item.calculation
+        value = result.baseplate_input
+        anchor = result.anchor_bolt
+        anchor_check = anchor.tensile_check
+        plate_check = result.plate_check
+        geometry = asdict(result.geometry)
+        if isinstance(value, Round4Rib4BoltBaseplate):
+            primary_size = value.diameter_mm
+            bolt_layout = value.pitch_circle_diameter_mm
+            rib_angle = None
+            pole_diameter = item.pole_diameter_at_base_mm
+        elif isinstance(
+            value,
+            (Square8Rib4BoltBaseplate, Square8Rib8BoltBaseplate),
+        ):
+            primary_size = value.width_mm
+            bolt_layout = value.bolt_pitch_mm
+            rib_angle = value.rib_angle_deg
+            pole_diameter = None
+        elif isinstance(value, Square4Rib4BoltBaseplate):
+            primary_size = value.width_mm
+            bolt_layout = value.bolt_pitch_mm
+            rib_angle = None
+            pole_diameter = None
+        else:
+            raise TypeError("Unsupported d_st=3 Baseplate result input")
+
+        def geometry_value(name):
+            return geometry.get(name)
+
+        numbered = {
+            1: result.max_combined_moment_nm,
+            2: result.baseplate_type.value,
+            3: primary_size,
+            4: bolt_layout,
+            5: value.plate_thickness_mm,
+            6: value.bolt_diameter_mm,
+            7: anchor.total_bolt_count,
+            8: anchor.tension_side_bolt_count,
+            9: value.concrete_strength_n_mm2,
+            10: rib_angle,
+            11: pole_diameter,
+            12: geometry_value("distance_bolt_to_plate_side_mm"),
+            13: geometry_value("tension_bolt_to_compression_edge_mm"),
+            14: geometry_value("plate_lever_arm_l1_mm")
+            or geometry_value("bolt_to_rib_edge_l1_mm"),
+            15: geometry_value("bolt_to_center_l2_mm"),
+            16: geometry_value("bolt_to_center_dt_mm"),
+            17: geometry_value("effective_width_b1_mm")
+            or geometry_value("rib_edge_width_b1_mm"),
+            18: geometry_value("diagonal_width_b2_mm")
+            or geometry_value("rib_to_plate_edge_b2_mm"),
+            19: geometry_value("rib_distribution_h_mm"),
+            20: geometry_value("rib_distribution_g_mm"),
+            21: geometry_value("plate_outer_radius_a_mm"),
+            22: anchor.cross_section_area_per_bolt_cm2,
+            23: anchor.tension_force_per_bolt_n,
+            24: anchor_check.stress_n_mm2,
+            25: anchor_check.allowable_stress_n_mm2,
+            26: anchor_check.utilization_ratio,
+            27: anchor.allowable_adhesion_stress_n_mm2,
+            28: anchor.calculated_adhesion_length_mm,
+            29: anchor.minimum_20d_length_mm,
+            30: anchor.required_minimum_anchor_length_mm,
+            31: result.plate_bending_effect_value,
+            32: result.plate_bending_effect_unit,
+            33: plate_check.stress_n_mm2,
+            34: plate_check.allowable_stress_n_mm2,
+            35: plate_check.utilization_ratio,
+            36: anchor_check.status,
+            37: plate_check.status,
+            38: result.overall_status,
+        }
+        return {
+            "name": result.baseplate_name,
+            "baseplate_type": result.baseplate_type.value,
+            "evaluation_height_m": item.evaluated_position_m,
+            "source_wind_case": item.source_wind_case_name,
+            "source_wind_direction_deg": item.source_wind_direction_deg,
+            "evaluated_pole_name": item.evaluated_pole_name,
+            "pole_diameter_at_base_mm": item.pole_diameter_at_base_mm,
+            "input": {
+                "primary_plate_size_mm": primary_size,
+                "bolt_pitch_or_pcd_mm": bolt_layout,
+                "plate_thickness_mm": value.plate_thickness_mm,
+                "bolt_diameter_mm": value.bolt_diameter_mm,
+                "concrete_strength_n_mm2": value.concrete_strength_n_mm2,
+                "rib_angle_deg": rib_angle,
+            },
+            "max_combined_moment_nm": result.max_combined_moment_nm,
+            "geometry": geometry,
+            "anchor_bolt": {
+                "total_bolt_count": anchor.total_bolt_count,
+                "tension_side_bolt_count": anchor.tension_side_bolt_count,
+                "cross_section_area_per_bolt_cm2": (
+                    anchor.cross_section_area_per_bolt_cm2
+                ),
+                "tension_force_per_bolt_n": anchor.tension_force_per_bolt_n,
+                "tensile_stress_n_mm2": anchor_check.stress_n_mm2,
+                "allowable_tensile_stress_n_mm2": (
+                    anchor_check.allowable_stress_n_mm2
+                ),
+                "utilization_ratio": anchor_check.utilization_ratio,
+                "status": anchor_check.status,
+                "allowable_adhesion_stress_n_mm2": (
+                    anchor.allowable_adhesion_stress_n_mm2
+                ),
+                "calculated_adhesion_length_mm": (
+                    anchor.calculated_adhesion_length_mm
+                ),
+                "minimum_20d_length_mm": anchor.minimum_20d_length_mm,
+                "required_minimum_anchor_length_mm": (
+                    anchor.required_minimum_anchor_length_mm
+                ),
+            },
+            "plate": {
+                "bending_effect_value": result.plate_bending_effect_value,
+                "bending_effect_unit": result.plate_bending_effect_unit,
+                "bending_stress_n_mm2": plate_check.stress_n_mm2,
+                "allowable_bending_stress_n_mm2": (
+                    plate_check.allowable_stress_n_mm2
+                ),
+                "utilization_ratio": plate_check.utilization_ratio,
+                "status": plate_check.status,
+            },
+            "overall_status": result.overall_status,
+            "numbered_output": numbered,
+        }
 
     def _wire_outputs(self, source, first):
         inputs = {wire.name: wire for wire in source.overhead_wires}
