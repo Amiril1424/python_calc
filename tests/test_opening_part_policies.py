@@ -55,6 +55,7 @@ class OpeningPartPolicyTests(unittest.TestCase):
                 if opening_type in {
                     OpeningPartType.BOX,
                     OpeningPartType.R_TYPE,
+                    OpeningPartType.SMART,
                 }:
                     continue
                 with self.assertRaisesRegex(

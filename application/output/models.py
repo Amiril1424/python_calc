@@ -3,7 +3,11 @@
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from calculation.result import Standard34CalculationResult
+from calculation.result import (
+    Standard34CalculationResult,
+    Standard3BaseplateEvaluationResult,
+    Standard3OpeningPartEvaluationResult,
+)
 from domain.arm import ArmAssembly
 from domain.direct_object import DirectObject
 from domain.overhead_wire import OverheadWire
@@ -19,6 +23,8 @@ class Standard3OutputSource:
     direct_objects: tuple[DirectObject, ...] = ()
     overhead_wires: tuple[OverheadWire, ...] = ()
     arm_assembly: ArmAssembly | None = None
+    opening_part_results: tuple[Standard3OpeningPartEvaluationResult, ...] = ()
+    baseplate_results: tuple[Standard3BaseplateEvaluationResult, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -32,6 +38,8 @@ class Standard3Output:
     conditions: dict[str, Any]
     overhead_wires: tuple[dict[str, Any], ...]
     arms: tuple[dict[str, Any], ...]
+    opening_parts: tuple[dict[str, Any], ...]
+    baseplates: tuple[dict[str, Any], ...]
     evaluated_positions: tuple[dict[str, Any], ...]
     numbered_output: dict[int, Any]
 

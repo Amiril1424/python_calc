@@ -12,6 +12,7 @@ from .standard_3 import (
     RTypeOpeningPartCalculator,
     RTypeOpeningPartInput,
     SmartOpeningPartCalculator,
+    SmartOpeningPartInput,
     Standard3OpeningTypeCalculator,
     StressReliefOpeningPartCalculator,
     TotsuresuOpeningPartCalculator,
@@ -58,8 +59,12 @@ class Standard3OpeningPartPolicy(OpeningPartPolicy):
             return self.calculator_for(OpeningPartType.R_TYPE).calculate(
                 calculation_input
             )
+        if isinstance(calculation_input, SmartOpeningPartInput):
+            return self.calculator_for(OpeningPartType.SMART).calculate(
+                calculation_input
+            )
         raise NotImplementedError(
-            "Only Box Type and R-Type Opening Part formulas are implemented for "
+            "Only Box Type, R-Type, and Smart Opening formulas are implemented for "
             "d_st = 3"
         )
 
