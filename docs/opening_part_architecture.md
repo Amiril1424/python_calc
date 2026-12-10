@@ -2,9 +2,9 @@
 
 ## Current scope
 
-Opening Part is selected by `DesignStandardCode`. The d_st 3 Box Type formula
-is implemented from `VBA_code/Opening_Part_Box_Type.bas` and connected to the
-Pole and `EvaluatedPosition` workflow through
+Opening Part is selected by `DesignStandardCode`. The d_st 3 Box Type, R-Type,
+and Smart Opening formulas are implemented from their corresponding VBA
+references and connected to the Pole and `EvaluatedPosition` workflow through
 `calculate_with_opening_parts()`.
 
 The calculation workflow returns semantic metadata only, including
@@ -26,16 +26,16 @@ They are defined by `domain.opening_part.OpeningPartType`.
 
 ## Formula implementation locations for d_st 3
 
-Each type has an independent calculator file. These are the locations where
-the confirmed formulas will be implemented:
+Each type has an independent calculator file. Implemented formulas and the
+remaining extension points are shown below:
 
 | Opening type | Calculator file | Class |
 |---|---|---|
-| Box Type | `calculation/opening_part/standard_3/box.py` | `BoxTypeOpeningPartCalculator` |
+| Box Type | `calculation/opening_part/standard_3/box.py` | `BoxTypeOpeningPartCalculator` (implemented) |
 | R-Type | `calculation/opening_part/standard_3/r_type.py` | `RTypeOpeningPartCalculator` (implemented) |
 | Smart Opening | `calculation/opening_part/standard_3/smart.py` | `SmartOpeningPartCalculator` (implemented) |
-| Totsuresu Opening | `calculation/opening_part/standard_3/totsuresu.py` | `TotsuresuOpeningPartCalculator` |
-| Stress Relief Opening | `calculation/opening_part/standard_3/stress_relief.py` | `StressReliefOpeningPartCalculator` |
+| Totsuresu Opening | `calculation/opening_part/standard_3/totsuresu.py` | `TotsuresuOpeningPartCalculator` (awaiting confirmed formula) |
+| Stress Relief Opening | `calculation/opening_part/standard_3/stress_relief.py` | `StressReliefOpeningPartCalculator` (awaiting confirmed formula) |
 
 `Standard3OpeningPartPolicy` in `calculation/opening_part/policies.py` only
 selects the correct type calculator. Engineering formulas should not be placed
@@ -133,6 +133,34 @@ note as Box Type. Its type-specific calculator implements only the R-Type
 geometry, moment of inertia, and section modulus formulas supplied in
 `VBA_code/Opening_Part_R_Type.bas`.
 
+### d_st 3 Smart Opening usage
+
+```python
+from domain.opening_part import SmartOpeningPart, OpeningPartMomentSource
+
+opening = SmartOpeningPart(
+    name="Smart-Opening-1",
+    evaluation_height_m=0.45,
+    opening_width_mm=130.0,
+    flat_bar_thickness_mm=6.0,
+    flat_bar_length_mm=60.0,
+    flat_bar_distance_mm=155.0,
+    moment_source=OpeningPartMomentSource.LOWEST_EVALUATED_HEIGHT,
+)
+```
+
+Smart Opening uses the actual Pole diameter and Pole thickness at its
+evaluation height. Its updated Y-axis convention follows the confirmed VBA:
+
+- `ey1` is the distance from the combined centroid to the far flat-bar edge;
+- `ey2` is the distance from the combined centroid to the outer Pole edge;
+- `Zy1 = Iy / ey1` and `Zy2 = Iy / ey2`;
+- the governing section modulus is `min(Zx, Zy1, Zy2)`.
+
+The calculation, workflow integration, semantic JSON output, local numbered
+output, manual-check reference comparison, and regression tests are all
+implemented.
+
 ## Policy selection
 
 Use the policy carried by a `DesignStandard`:
@@ -168,24 +196,25 @@ Current mapping:
 | 8 | `UnconfiguredOpeningPartPolicy` | `NOT_CONFIGURED` |
 | 9 | `UnconfiguredOpeningPartPolicy` | `NOT_CONFIGURED` |
 
-`PARTIALLY_IMPLEMENTED` means the d_st 3 Box Type and R-Type methods are
-available while Smart, Totsuresu and Stress Relief still await confirmed
+`PARTIALLY_IMPLEMENTED` means the d_st 3 Box Type, R-Type, and Smart Opening
+methods are available, while Totsuresu and Stress Relief still await confirmed
 formulas.
 `NOT_CONFIGURED` means no method has been specified for that design standard.
 A policy never falls back to another standard.
 
-## Next implementation step for d_st 3
+## Remaining implementation for d_st 3
 
-After the formulas are confirmed, the d_st 3 policy can be extended with:
+Only these Opening Part types still require confirmed engineering formulas:
 
-1. Explicit immutable input DTOs and units for each Opening Part type.
-2. Geometry and range validation confirmed by engineering rules.
-3. Intermediate and final result DTOs.
-4. Rounding at every confirmed calculation boundary.
-5. Integration with the relevant Pole and EvaluatedPosition calculation.
-6. JSON output mapping outside the calculation domain.
-7. Excel/Python parity and regression tests.
+1. Totsuresu Opening.
+2. Stress Relief Opening.
 
-No geometry field, section-property reduction, stress formula, allowable,
-utilization rule, or effect on other evaluation points should be introduced
-before those rules are supplied.
+For each remaining type, implementation will proceed only after its geometry,
+section-property reduction, stress formula, allowable value, utilization rule,
+rounding boundaries, and effect on evaluation points are supplied and
+confirmed. Each implementation must then include its immutable domain input,
+dedicated calculator and result objects, Pole/EvaluatedPosition integration,
+output mapping, manual-check scenario, and Excel/Python regression tests.
+
+No unconfirmed engineering rule will be inferred from Box Type, R-Type, or
+Smart Opening.
