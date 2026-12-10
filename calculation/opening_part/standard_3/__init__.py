@@ -15,7 +15,13 @@ from .r_type import (
     RTypeOpeningPartResult,
     RTypeOpeningPartSectionProperties,
 )
-from .smart import SmartOpeningPartCalculator
+from .smart import (
+    SmartOpeningPartCalculator,
+    SmartOpeningPartGeometry,
+    SmartOpeningPartInput,
+    SmartOpeningPartResult,
+    SmartOpeningPartSectionProperties,
+)
 from .stress_relief import StressReliefOpeningPartCalculator
 from .totsuresu import TotsuresuOpeningPartCalculator
 
@@ -32,6 +38,10 @@ __all__ = [
     "RTypeOpeningPartResult",
     "RTypeOpeningPartSectionProperties",
     "SmartOpeningPartCalculator",
+    "SmartOpeningPartGeometry",
+    "SmartOpeningPartInput",
+    "SmartOpeningPartResult",
+    "SmartOpeningPartSectionProperties",
     "StressReliefOpeningPartCalculator",
     "TotsuresuOpeningPartCalculator",
 ]

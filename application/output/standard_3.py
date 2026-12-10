@@ -4,6 +4,11 @@ from dataclasses import asdict
 from math import hypot
 
 from calculation.result import Standard34CalculationResult
+from calculation.opening_part.standard_3 import (
+    BoxTypeOpeningPartResult,
+    RTypeOpeningPartResult,
+    SmartOpeningPartResult,
+)
 from calculation.rounding import CalculationValueType, rounding_profile_for
 from domain.arm import ArmPart
 from domain.baseplate import (
@@ -109,6 +114,15 @@ class Standard3OutputMapper:
         for item in source.opening_part_results:
             calculation = item.calculation
             section = calculation.section_properties
+            opening_type = {
+                BoxTypeOpeningPartResult: "BOX",
+                RTypeOpeningPartResult: "R_TYPE",
+                SmartOpeningPartResult: "SMART",
+            }.get(type(calculation))
+            if opening_type is None:
+                raise TypeError(
+                    "Unsupported d_st=3 Opening Part calculation result"
+                )
             if item.moment_source == "LOWEST_EVALUATED_HEIGHT":
                 engineering_note = (
                     "安全側として、地際部の応力を採用し"
@@ -125,8 +139,9 @@ class Standard3OutputMapper:
                 raise ValueError(
                     f"Unsupported Opening Part moment source: {item.moment_source}"
                 )
-            outputs.append({
+            output = {
                 "name": item.opening_part_name,
+                "opening_type": opening_type,
                 "evaluation_height_m": item.evaluation_height_m,
                 "moment_source": item.moment_source,
                 "moment_evaluation_height_m": item.moment_evaluation_height_m,
@@ -144,7 +159,27 @@ class Standard3OutputMapper:
                 "safety_factor": calculation.safety_factor,
                 "status": calculation.status,
                 "engineering_note": engineering_note,
-            })
+                "calculation_input": asdict(calculation.calculation_input),
+                "geometry": asdict(calculation.geometry),
+                "section_properties": asdict(section),
+            }
+            if isinstance(calculation, SmartOpeningPartResult):
+                # Mirrors VBA print_smart(0..10); this numbering is local to
+                # the Smart Opening report block, not the main pole report.
+                output["numbered_output"] = {
+                    1: section.outer_distance_x_mm,
+                    2: section.outer_distance_y1_mm,
+                    3: section.outer_distance_y2_mm,
+                    4: section.moment_of_inertia_x_cm4,
+                    5: section.moment_of_inertia_y_cm4,
+                    6: section.section_modulus_zx_cm3,
+                    7: section.section_modulus_zy1_cm3,
+                    8: section.section_modulus_zy2_cm3,
+                    9: section.governing_section_modulus_cm3,
+                    10: calculation.bending_stress_n_mm2,
+                    11: calculation.safety_factor,
+                }
+            outputs.append(output)
         return tuple(outputs)
 
     @classmethod

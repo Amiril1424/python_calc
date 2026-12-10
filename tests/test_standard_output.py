@@ -42,7 +42,7 @@ class Standard3OutputMapperTests(unittest.TestCase):
         self.assertEqual(len(self.output.arms), 1)
         self.assertEqual(len(self.output.arms[0]["objects"]), 2)
         self.assertEqual(len(self.output.evaluated_positions), 1)
-        self.assertEqual(len(self.output.opening_parts), 1)
+        self.assertEqual(len(self.output.opening_parts), 2)
         self.assertEqual(len(self.output.baseplates), 1)
         self.assertEqual(
             len(self.output.evaluated_positions[0]["load_rows"]),
@@ -65,13 +65,35 @@ class Standard3OutputMapperTests(unittest.TestCase):
         self.assertEqual(baseplate["numbered_output"][38], "O.K")
 
     def test_opening_part_report_note_is_created_by_mapper(self):
-        opening = self.output.opening_parts[0]
+        opening = next(
+            item for item in self.output.opening_parts
+            if item["opening_type"] == "BOX"
+        )
         self.assertEqual(opening["moment_source"], "LOWEST_EVALUATED_HEIGHT")
         self.assertEqual(opening["critical_section_axis"], "Zy1")
         self.assertEqual(
             opening["engineering_note"],
             "安全側として、地際部の応力を採用し"
             "最弱断面方向にて検討する。(Zy1)",
+        )
+
+    def test_smart_opening_output_has_stable_type_and_local_numbering(self):
+        opening = next(
+            item for item in self.output.opening_parts
+            if item["opening_type"] == "SMART"
+        )
+
+        self.assertEqual(opening["evaluation_height_m"], 0.45)
+        self.assertEqual(opening["pole_diameter_mm"], 171.5)
+        self.assertEqual(opening["pole_thickness_mm"], 4.0)
+        self.assertEqual(set(opening["numbered_output"]), set(range(1, 12)))
+        self.assertEqual(
+            opening["numbered_output"][2],
+            opening["section_properties"]["outer_distance_y1_mm"],
+        )
+        self.assertEqual(
+            opening["numbered_output"][3],
+            opening["section_properties"]["outer_distance_y2_mm"],
         )
 
     def test_numbered_mapping_contains_every_pdf_slot(self):

@@ -12,6 +12,7 @@ from domain.opening_part import (
     BoxTypeOpeningPart,
     OpeningPartMomentSource,
     RTypeOpeningPart,
+    SmartOpeningPart,
 )
 from domain.overhead_wire import OverheadWire
 from domain.standards import DesignStandard, DesignStandardCode
@@ -22,6 +23,7 @@ from .overhead_wire_calculator import OverheadWireCalculator
 from .opening_part.standard_3 import (
     BoxTypeOpeningPartInput,
     RTypeOpeningPartInput,
+    SmartOpeningPartInput,
 )
 from .baseplate.standard_3 import Standard3BaseplateCalculationInput
 from .pole_assembly import PoleAssembly
@@ -56,7 +58,9 @@ class Standard34CalculationWorkflow:
         direct_objects: Iterable[DirectObject] = (),
         overhead_wires: Iterable[OverheadWire] = (),
         arm_assembly: ArmAssembly | None = None,
-        opening_parts: Iterable[BoxTypeOpeningPart | RTypeOpeningPart] = (),
+        opening_parts: Iterable[
+            BoxTypeOpeningPart | RTypeOpeningPart | SmartOpeningPart
+        ] = (),
         baseplates: Iterable[ImplementedStandard3Baseplate] = (),
         overdesign_factor: OverdesignFactor | None = None,
     ) -> None:
@@ -74,12 +78,15 @@ class Standard34CalculationWorkflow:
         opening_parts = tuple(opening_parts)
         baseplates = tuple(baseplates)
         if any(
-            not isinstance(item, (BoxTypeOpeningPart, RTypeOpeningPart))
+            not isinstance(
+                item,
+                (BoxTypeOpeningPart, RTypeOpeningPart, SmartOpeningPart),
+            )
             for item in opening_parts
         ):
             raise TypeError(
-                "opening_parts accepts only BoxTypeOpeningPart or "
-                "RTypeOpeningPart items"
+                "opening_parts accepts only BoxTypeOpeningPart, "
+                "RTypeOpeningPart, or SmartOpeningPart items"
             )
         if any(
             not isinstance(item, ImplementedStandard3Baseplate)
@@ -252,7 +259,7 @@ class Standard34CalculationWorkflow:
     def _calculate_opening_part(
         self,
         *,
-        opening: BoxTypeOpeningPart | RTypeOpeningPart,
+        opening: BoxTypeOpeningPart | RTypeOpeningPart | SmartOpeningPart,
         lowest_height_m: float,
         evaluated_by_height: dict[float, Standard34CalculationResult],
     ) -> Standard3OpeningPartEvaluationResult:
@@ -296,8 +303,15 @@ class Standard34CalculationWorkflow:
                 box_dehaba_mm=opening.box_dehaba_mm,
                 box_thickness_mm=opening.box_thickness_mm,
             )
-        else:
+        elif isinstance(opening, RTypeOpeningPart):
             calculation_input = RTypeOpeningPartInput(**shared_input)
+        else:
+            calculation_input = SmartOpeningPartInput(
+                **shared_input,
+                flat_bar_thickness_mm=opening.flat_bar_thickness_mm,
+                flat_bar_length_mm=opening.flat_bar_length_mm,
+                flat_bar_distance_mm=opening.flat_bar_distance_mm,
+            )
         opening_calculation = self.design_standard.opening_part_policy.calculate(
             calculation_input
         )

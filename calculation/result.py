@@ -10,6 +10,7 @@ if TYPE_CHECKING:
     from calculation.opening_part.standard_3 import (
         BoxTypeOpeningPartResult,
         RTypeOpeningPartResult,
+        SmartOpeningPartResult,
     )
     from calculation.stress import CompressionBendingStressResult
     from calculation.stress import LargeSignPoleStressResult
@@ -503,7 +504,7 @@ class Standard3OpeningPartEvaluationResult:
     pole_diameter_mm: float
     pole_thickness_mm: float
     critical_section_axis: str
-    calculation: "BoxTypeOpeningPartResult | RTypeOpeningPartResult"
+    calculation: "BoxTypeOpeningPartResult | RTypeOpeningPartResult | SmartOpeningPartResult"
 
 
 @dataclass(frozen=True)

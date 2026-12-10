@@ -15,7 +15,7 @@ For d_st 3, ``report-json`` prints the semantic backend payload plus the Case 3
 PDF adapter. ``numbered-output`` prints only report slots 1 through 100.
 """
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 import argparse
 import json
 from pprint import pprint
@@ -43,7 +43,12 @@ from domain.baseplate import (
 from domain.conditions import SeismicCondition
 from domain.direct_object import DirectObject
 from domain.loads import OverdesignFactor
-from domain.opening_part import BoxTypeOpeningPart, OpeningPartMomentSource
+from domain.opening_part import (
+    BoxTypeOpeningPart,
+    OpeningPartMomentSource,
+    SmartOpeningPart,
+)
+from calculation.opening_part.standard_3 import SmartOpeningPartInput
 from domain.overhead_wire import OverheadWire
 from domain.pole import PoleObject
 from domain.standards import DesignStandardFactory
@@ -70,7 +75,7 @@ class ManualScenario:
     direct_objects: tuple[DirectObject, ...] = ()
     overhead_wires: tuple[OverheadWire, ...] = ()
     arm_assembly: ArmAssembly | None = None
-    opening_parts: tuple[BoxTypeOpeningPart, ...] = ()
+    opening_parts: tuple[BoxTypeOpeningPart | SmartOpeningPart, ...] = ()
     baseplates: tuple[ImplementedStandard3Baseplate, ...] = ()
     base_elevation_m: float = 0.0
     pole_overdesign_factor: float = 1.0
@@ -305,6 +310,15 @@ def build_d_st_3_input() -> ManualScenario:
             opening_width_mm=130,
             box_dehaba_mm=15,
             box_thickness_mm=4.5,
+            moment_source=OpeningPartMomentSource.LOWEST_EVALUATED_HEIGHT,
+        ),
+        SmartOpeningPart(
+            name="Smart Opening Type",
+            evaluation_height_m=0.45,
+            opening_width_mm=130,
+            flat_bar_thickness_mm=6,
+            flat_bar_length_mm=60,
+            flat_bar_distance_mm=155,
             moment_source=OpeningPartMomentSource.LOWEST_EVALUATED_HEIGHT,
         ),
     )
@@ -770,6 +784,74 @@ def print_baseplate_report_reference_comparison() -> None:
     ))
 
 
+def build_smart_opening_report_reference_comparison() -> dict:
+    """Run the supplied Smart Opening VBA/report reference values."""
+
+    standard = DesignStandardFactory.create(3, structure_height_m=10.0)
+    calculation = standard.opening_part_policy.calculate(
+        SmartOpeningPartInput(
+            pole_diameter_mm=175,
+            pole_thickness_mm=4.5,
+            opening_width_mm=130,
+            flat_bar_thickness_mm=6,
+            flat_bar_length_mm=60,
+            flat_bar_distance_mm=155,
+            max_bending_moment_nm=10000,
+            allowable_bending_n_mm2=235,
+        )
+    )
+    section = calculation.section_properties
+    expected = {
+        "outer_distance_x_mm": 87.5,
+        "outer_distance_y1_mm": 107.7,
+        "outer_distance_y2_mm": 90.24,
+        "moment_of_inertia_x_cm4": 1160.99,
+        "moment_of_inertia_y_cm4": 975.24,
+        "section_modulus_zx_cm3": 132.68,
+        "section_modulus_zy1_cm3": 90.55,
+        "section_modulus_zy2_cm3": 108.08,
+        "governing_section_modulus_cm3": 90.55,
+        "bending_stress_n_mm2": 110.4,
+        "safety_factor": 0.47,
+    }
+    actual = {
+        "outer_distance_x_mm": section.outer_distance_x_mm,
+        "outer_distance_y1_mm": section.outer_distance_y1_mm,
+        "outer_distance_y2_mm": section.outer_distance_y2_mm,
+        "moment_of_inertia_x_cm4": section.moment_of_inertia_x_cm4,
+        "moment_of_inertia_y_cm4": section.moment_of_inertia_y_cm4,
+        "section_modulus_zx_cm3": section.section_modulus_zx_cm3,
+        "section_modulus_zy1_cm3": section.section_modulus_zy1_cm3,
+        "section_modulus_zy2_cm3": section.section_modulus_zy2_cm3,
+        "governing_section_modulus_cm3": (
+            section.governing_section_modulus_cm3
+        ),
+        "bending_stress_n_mm2": calculation.bending_stress_n_mm2,
+        "safety_factor": calculation.safety_factor,
+    }
+    return {
+        "design_standard": 3,
+        "opening_type": "SMART",
+        "report_expected": expected,
+        "python_actual": actual,
+        "difference": {
+            key: round(actual[key] - expected[key], 3)
+            for key in expected
+        },
+        "calculation": asdict(calculation),
+    }
+
+
+def print_smart_opening_report_reference_comparison() -> None:
+    """Print Smart Opening report-versus-Python values as JSON."""
+
+    print(json.dumps(
+        build_smart_opening_report_reference_comparison(),
+        ensure_ascii=True,
+        indent=2,
+    ))
+
+
 def _parse_cli_arguments():
     parser = argparse.ArgumentParser(
         description="Run a design-standard manual calculation or report mapping."
@@ -788,6 +870,7 @@ def _parse_cli_arguments():
             "report-json",
             "numbered-output",
             "baseplate-reference",
+            "smart-opening-reference",
         ),
         default="calculation",
         help=(
@@ -809,6 +892,10 @@ if __name__ == "__main__":
             if arguments.d_st != 3:
                 raise ValueError("Baseplate reference comparison is only for d_st = 3")
             print_baseplate_report_reference_comparison()
+        elif arguments.output == "smart-opening-reference":
+            if arguments.d_st != 3:
+                raise ValueError("Smart Opening reference is only for d_st = 3")
+            print_smart_opening_report_reference_comparison()
         else:
             run_manual_check(arguments.d_st)
     except ManualInputNotConfiguredError as error:

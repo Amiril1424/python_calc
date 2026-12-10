@@ -33,7 +33,7 @@ the confirmed formulas will be implemented:
 |---|---|---|
 | Box Type | `calculation/opening_part/standard_3/box.py` | `BoxTypeOpeningPartCalculator` |
 | R-Type | `calculation/opening_part/standard_3/r_type.py` | `RTypeOpeningPartCalculator` (implemented) |
-| Smart Opening | `calculation/opening_part/standard_3/smart.py` | `SmartOpeningPartCalculator` |
+| Smart Opening | `calculation/opening_part/standard_3/smart.py` | `SmartOpeningPartCalculator` (implemented) |
 | Totsuresu Opening | `calculation/opening_part/standard_3/totsuresu.py` | `TotsuresuOpeningPartCalculator` |
 | Stress Relief Opening | `calculation/opening_part/standard_3/stress_relief.py` | `StressReliefOpeningPartCalculator` |
 
