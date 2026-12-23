@@ -5,6 +5,8 @@ Run from the ``python_calc`` directory::
     python manual_check.py
     python manual_check.py --d-st 3 --output report-json
     python manual_check.py --d-st 3 --output numbered-output
+    python manual_check.py --d-st 3 --output opening-parts
+    python manual_check.py --d-st 3 --output foundation-caisson
 
 Set ``SELECTED_D_ST`` to 1, 2, 3, 4, 5, 6, 7, or 9, then edit only the
 matching ``build_d_st_*_input`` function. Only d_st 3 currently contains the
@@ -13,6 +15,9 @@ so placeholder values cannot be mistaken for approved engineering input.
 
 For d_st 3, ``report-json`` prints the semantic backend payload plus the Case 3
 PDF adapter. ``numbered-output`` prints only report slots 1 through 100.
+``opening-parts`` prints the Box, R-Type, and Smart Opening semantic results
+with their local numbered mappings. ``foundation-caisson`` prints the supplied
+Round/Square Caisson input check and size recommendation.
 """
 
 from dataclasses import asdict, dataclass
@@ -46,6 +51,7 @@ from domain.loads import OverdesignFactor
 from domain.opening_part import (
     BoxTypeOpeningPart,
     OpeningPartMomentSource,
+    RTypeOpeningPart,
     SmartOpeningPart,
 )
 from calculation.opening_part.standard_3 import SmartOpeningPartInput
@@ -53,6 +59,11 @@ from domain.overhead_wire import OverheadWire
 from domain.pole import PoleObject
 from domain.standards import DesignStandardFactory
 from calculation.result import Standard3BaseplateEvaluationResult
+from calculation.result import Standard3FoundationCaissonEvaluationResult
+from domain.foundation_caisson import (
+    FoundationCaissonInput,
+    FoundationCaissonType,
+)
 
 
 # Change only this value to select the manual-check standard.
@@ -75,7 +86,9 @@ class ManualScenario:
     direct_objects: tuple[DirectObject, ...] = ()
     overhead_wires: tuple[OverheadWire, ...] = ()
     arm_assembly: ArmAssembly | None = None
-    opening_parts: tuple[BoxTypeOpeningPart | SmartOpeningPart, ...] = ()
+    opening_parts: tuple[
+        BoxTypeOpeningPart | RTypeOpeningPart | SmartOpeningPart, ...
+    ] = ()
     baseplates: tuple[ImplementedStandard3Baseplate, ...] = ()
     base_elevation_m: float = 0.0
     pole_overdesign_factor: float = 1.0
@@ -310,6 +323,12 @@ def build_d_st_3_input() -> ManualScenario:
             opening_width_mm=130,
             box_dehaba_mm=15,
             box_thickness_mm=4.5,
+            moment_source=OpeningPartMomentSource.LOWEST_EVALUATED_HEIGHT,
+        ),
+        RTypeOpeningPart(
+            name="R-Type Opening Part",
+            evaluation_height_m=0.45,
+            opening_width_mm=60,
             moment_source=OpeningPartMomentSource.LOWEST_EVALUATED_HEIGHT,
         ),
         SmartOpeningPart(
@@ -666,11 +685,38 @@ def print_manual_numbered_output(selected_d_st: int = SELECTED_D_ST) -> None:
                     }
                     for item in output.baseplates
                 ],
+                "opening_part_numbered_outputs": [
+                    {
+                        "name": item["name"],
+                        "opening_type": item["opening_type"],
+                        "report_profile": item["report_profile"],
+                        "numbered_output": {
+                            str(number): item["numbered_output"][number]
+                            for number in sorted(item["numbered_output"])
+                        },
+                    }
+                    for item in output.opening_parts
+                ],
             },
             ensure_ascii=True,
             indent=2,
         )
     )
+
+
+def print_opening_part_manual_check() -> None:
+    """Print the integrated d_st=3 Opening Part results and report slots."""
+
+    output = build_manual_output(3)
+    print(json.dumps(
+        {
+            "design_standard": 3,
+            "description": "Opening Part integrated manual check",
+            "opening_parts": output.opening_parts,
+        },
+        ensure_ascii=True,
+        indent=2,
+    ))
 
 
 def build_baseplate_report_reference_comparison() -> tuple[dict, ...]:
@@ -852,6 +898,122 @@ def print_smart_opening_report_reference_comparison() -> None:
     ))
 
 
+def build_foundation_caisson_manual_inputs() -> tuple[FoundationCaissonInput, ...]:
+    """Return the Round and Square d_st=3 inputs shown in the supplied image."""
+
+    shared = {
+        "horizontal_load_n": 3710.0,
+        "combined_moment_nm": 18000.0,
+        "width_a_mm": 1000.0,
+        "width_b_mm": 1000.0,
+        "depth_mm": 1500.0,
+        "soil_n_value": 10.0,
+        "soil_unit_weight_kn_m3": 17.0,
+        "foundation_unit_weight_kn_m3": 23.0,
+        "ground_reaction_coefficient_factor": 2.0,
+    }
+    return (
+        FoundationCaissonInput(
+            name="Round Type Caisson - Supplied Input",
+            caisson_type=FoundationCaissonType.ROUND,
+            **shared,
+        ),
+        FoundationCaissonInput(
+            name="Square Type Caisson - Supplied Input",
+            caisson_type=FoundationCaissonType.SQUARE,
+            **shared,
+        ),
+    )
+
+
+def build_foundation_caisson_manual_check() -> dict:
+    """Validate and map the supplied Round and Square Caisson examples."""
+
+    standard = DesignStandardFactory.create(3, structure_height_m=10.0)
+    cases = []
+    for calculation_input in build_foundation_caisson_manual_inputs():
+        input_values = asdict(calculation_input)
+        shortest_plan_size_mm = min(
+            calculation_input.width_a_mm,
+            calculation_input.width_b_mm,
+        )
+        size_rule_details = {
+            "required_depth_rule": (
+                "depth_mm / shortest_plan_size_mm >= 1 / 2"
+            ),
+            "actual_depth_to_short_side_ratio": (
+                calculation_input.depth_mm / shortest_plan_size_mm
+            ),
+            "minimum_inclusive_depth_mm": 0.5 * shortest_plan_size_mm,
+        }
+        try:
+            calculation = standard.foundation_caisson_policy.calculate(
+                calculation_input
+            )
+        except ValueError as error:
+            input_check = {
+                "status": "INPUT_REJECTED",
+                "message": str(error),
+                **size_rule_details,
+            }
+            mapped_input_result = None
+        else:
+            input_check = {
+                "status": "CALCULATED",
+                **size_rule_details,
+            }
+            mapped_input_result = Standard3OutputMapper.map_foundation_caisson_result(
+                Standard3FoundationCaissonEvaluationResult(
+                    evaluated_position_m=0.0,
+                    source_wind_case_name="MANUAL_INPUT",
+                    source_wind_direction_deg=90.0,
+                    calculation=calculation,
+                )
+            )
+
+        recommendation = standard.foundation_caisson_policy.recommend(
+            calculation_input
+        )
+        mapped_recommendation = Standard3OutputMapper.map_foundation_caisson_result(
+            Standard3FoundationCaissonEvaluationResult(
+                evaluated_position_m=0.0,
+                source_wind_case_name="RECOMMENDATION",
+                source_wind_direction_deg=90.0,
+                calculation=recommendation.result,
+            )
+        )
+        cases.append({
+            "supplied_input": input_values,
+            "input_size_check": input_check,
+            "input_size_output": mapped_input_result,
+            "recommended_size_output": mapped_recommendation,
+            "recommendation_search": {
+                "target_safety_factor": recommendation.target_safety_factor,
+                "plan_size_increment_mm": (
+                    recommendation.plan_size_increment_mm
+                ),
+                "depth_increment_mm": recommendation.depth_increment_mm,
+                "calculation_count": recommendation.calculation_count,
+            },
+        })
+    return {
+        "design_standard": 3,
+        "description": "Foundation Caisson manual check",
+        "cases": tuple(cases),
+    }
+
+
+def print_foundation_caisson_manual_check() -> None:
+    """Print Round and Square Caisson mapping as readable JSON."""
+
+    print(json.dumps(
+        build_foundation_caisson_manual_check(),
+        ensure_ascii=False,
+        indent=2,
+        default=str,
+    ))
+
+
 def _parse_cli_arguments():
     parser = argparse.ArgumentParser(
         description="Run a design-standard manual calculation or report mapping."
@@ -869,8 +1031,10 @@ def _parse_cli_arguments():
             "calculation",
             "report-json",
             "numbered-output",
+            "opening-parts",
             "baseplate-reference",
             "smart-opening-reference",
+            "foundation-caisson",
         ),
         default="calculation",
         help=(
@@ -888,6 +1052,10 @@ if __name__ == "__main__":
             print_manual_output_json(arguments.d_st)
         elif arguments.output == "numbered-output":
             print_manual_numbered_output(arguments.d_st)
+        elif arguments.output == "opening-parts":
+            if arguments.d_st != 3:
+                raise ValueError("opening-parts hanya tersedia untuk d_st = 3")
+            print_opening_part_manual_check()
         elif arguments.output == "baseplate-reference":
             if arguments.d_st != 3:
                 raise ValueError("Baseplate reference comparison is only for d_st = 3")
@@ -896,6 +1064,12 @@ if __name__ == "__main__":
             if arguments.d_st != 3:
                 raise ValueError("Smart Opening reference is only for d_st = 3")
             print_smart_opening_report_reference_comparison()
+        elif arguments.output == "foundation-caisson":
+            if arguments.d_st != 3:
+                raise ValueError(
+                    "Foundation Caisson manual check is only for d_st = 3"
+                )
+            print_foundation_caisson_manual_check()
         else:
             run_manual_check(arguments.d_st)
     except ManualInputNotConfiguredError as error:

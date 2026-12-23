@@ -24,3 +24,23 @@ class Standard3OpeningTypeCalculator(ABC):
             "has not been supplied yet"
         )
 
+    @staticmethod
+    def _governing_section_modulus(
+        **section_moduli_cm3: float,
+    ) -> tuple[str, float]:
+        """Return the name and value of the weakest supplied section modulus."""
+
+        if not section_moduli_cm3:
+            raise ValueError("At least one section modulus is required")
+        governing_name = min(
+            section_moduli_cm3,
+            key=section_moduli_cm3.get,
+        )
+        return governing_name, section_moduli_cm3[governing_name]
+
+    @staticmethod
+    def _status_from_safety_factor(safety_factor: float) -> str:
+        """Apply the confirmed Opening Part acceptance boundary."""
+
+        return "O.K" if safety_factor <= 1.0 else "N.G"
+

@@ -6,6 +6,7 @@ from typing import Any
 from calculation.result import (
     Standard34CalculationResult,
     Standard3BaseplateEvaluationResult,
+    Standard3FoundationCaissonEvaluationResult,
     Standard3OpeningPartEvaluationResult,
 )
 from domain.arm import ArmAssembly
@@ -25,6 +26,9 @@ class Standard3OutputSource:
     arm_assembly: ArmAssembly | None = None
     opening_part_results: tuple[Standard3OpeningPartEvaluationResult, ...] = ()
     baseplate_results: tuple[Standard3BaseplateEvaluationResult, ...] = ()
+    foundation_caisson_results: tuple[
+        Standard3FoundationCaissonEvaluationResult, ...
+    ] = ()
 
 
 @dataclass(frozen=True)
@@ -42,6 +46,7 @@ class Standard3Output:
     baseplates: tuple[dict[str, Any], ...]
     evaluated_positions: tuple[dict[str, Any], ...]
     numbered_output: dict[int, Any]
+    foundation_caissons: tuple[dict[str, Any], ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-ready dictionary with stable string number keys."""

@@ -161,6 +161,76 @@ The calculation, workflow integration, semantic JSON output, local numbered
 output, manual-check reference comparison, and regression tests are all
 implemented.
 
+## d_st 3 numbered report mapping
+
+Each implemented Opening Part result carries its own local report mapping:
+
+- Box Type uses numbered slots `1` through `29` and report profile
+  `OPENING_PART_BOX`;
+- R-Type uses numbered slots `1` through `21` and report profile
+  `OPENING_PART_R_TYPE`;
+- Smart Opening uses numbered slots `1` through `11` and report profile
+  `OPENING_PART_SMART`.
+
+These local numbers belong to the Opening Part page and are independent of
+the main Pole report numbering. Backend integrations should store the
+semantic fields as the primary data and use `numbered_output` only to fill the
+legacy report template.
+
+### Box Type slots
+
+| Slot | Output |
+|---:|---|
+| 1-4 | Box width, opening width, Box thickness, Box projection/dehaba |
+| 5-7 | Drawing geometry `c`, `d`, and `e` |
+| 8-13 | Pole diameter, thickness, outer/inner radius, `theta1`, and `theta2` |
+| 14-16 | Drawing geometry `h`, `f`, and `g` |
+| 17-18 | Combined `Ix` and `Iy` |
+| 19-21 | `Zx`, `Zy1`, and `Zy2` |
+| 22-23 | Engineering note and governing section name |
+| 24-29 | Moment, governing section modulus, stress, comparison, allowable, status |
+
+Values `c`, `d`, `e`, `f`, `g`, and `h` retain full precision inside the
+calculation. Their numbered drawing slots are formatted to one decimal only
+by the output mapper.
+
+### R-Type slots
+
+| Slot | Output |
+|---:|---|
+| 1 | Opening width |
+| 2-4 | Outer radius, inner radius, and opening half-angle |
+| 5-6 | Pole diameter and thickness |
+| 7-8 | Centroid offset `h` and distance `g` |
+| 9-10 | `Ix` and `Iy` |
+| 11-13 | `Zx`, `Zy1`, and `Zy2` |
+| 14-15 | Engineering note and governing section name |
+| 16-21 | Moment, governing section modulus, stress, comparison, allowable, status |
+
+The R-Type `h` and `g` drawing slots are formatted to one decimal and `Iy` to
+two decimals. Calculation values remain unchanged.
+
+## Manual check
+
+The d_st 3 manual scenario contains one Box Type, one R-Type, and one Smart
+Opening. Run only the Opening Part output with:
+
+```powershell
+python manual_check.py --d-st 3 --output opening-parts
+```
+
+The command prints semantic JSON plus each Opening Part's local
+`numbered_output`. To include Opening Parts together with the Pole, Arm, OHW,
+Baseplate, and other d_st 3 results, run:
+
+```powershell
+python manual_check.py --d-st 3 --output report-json
+```
+
+The integrated workflow obtains Pole diameter and lower thickness at the
+Opening Part evaluation height. Changing only an Opening Part name or type
+does not override its actual Pole geometry.
+
 ## Policy selection
 
 Use the policy carried by a `DesignStandard`:
@@ -197,8 +267,8 @@ Current mapping:
 | 9 | `UnconfiguredOpeningPartPolicy` | `NOT_CONFIGURED` |
 
 `PARTIALLY_IMPLEMENTED` means the d_st 3 Box Type, R-Type, and Smart Opening
-methods are available, while Totsuresu and Stress Relief still await confirmed
-formulas.
+calculations, workflow integration, semantic JSON, and numbered mapping are
+available. Totsuresu and Stress Relief still await confirmed formulas.
 `NOT_CONFIGURED` means no method has been specified for that design standard.
 A policy never falls back to another standard.
 

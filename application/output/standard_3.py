@@ -9,7 +9,11 @@ from calculation.opening_part.standard_3 import (
     RTypeOpeningPartResult,
     SmartOpeningPartResult,
 )
-from calculation.rounding import CalculationValueType, rounding_profile_for
+from calculation.rounding import (
+    CalculationValueType,
+    DecimalRoundingPolicy,
+    rounding_profile_for,
+)
 from domain.arm import ArmPart
 from domain.baseplate import (
     Round4Rib4BoltBaseplate,
@@ -65,6 +69,7 @@ class Standard3OutputMapper:
         wires = self._wire_outputs(source, first)
         opening_parts = self._opening_part_outputs(source)
         baseplates = self._baseplate_outputs(source)
+        foundation_caissons = self._foundation_caisson_outputs(source)
         positions = tuple(
             self._evaluated_position_output(result)
             for result in source.calculation_results
@@ -106,12 +111,204 @@ class Standard3OutputMapper:
             baseplates=baseplates,
             evaluated_positions=positions,
             numbered_output=numbered,
+            foundation_caissons=foundation_caissons,
+        )
+
+    @classmethod
+    def _foundation_caisson_outputs(cls, source: Standard3OutputSource):
+        """Map all Foundation Caissons without assigning report numbers yet."""
+
+        return tuple(
+            cls.map_foundation_caisson_result(item)
+            for item in source.foundation_caisson_results
         )
 
     @staticmethod
-    def _opening_part_outputs(source: Standard3OutputSource):
-        outputs = []
-        for item in source.opening_part_results:
+    def map_foundation_caisson_result(item):
+        """Map one semantic Caisson result into a JSON-ready report block.
+
+        Numbered report slots remain intentionally empty until the annotated
+        Caisson PDF mapping is confirmed. Japanese report wording belongs here
+        in the output layer, not in the engineering calculation domain.
+        """
+
+        calculation = item.calculation
+        beta = calculation.beta_solver
+        is_safe = (
+            calculation.stability_demand
+            < calculation.stability_capacity
+        )
+        if is_safe:
+            engineering_note = (
+                "h・θ ≦　2.4・L・γ・(Kp/KH)が成立し"
+                "この基礎で安全である。"
+            )
+            comparison_operator = "<"
+        else:
+            engineering_note = (
+                "h・θ >　2.4・L・γ・(Kp/KH)となり"
+                "この基礎は再検討が必要である。"
+            )
+            comparison_operator = ">="
+
+        common_numbered = {
+            1: calculation.width_a_mm,
+            2: calculation.width_b_mm,
+            3: calculation.horizontal_load_n,
+            4: calculation.combined_moment_nm,
+            5: calculation.depth_mm,
+            6: calculation.soil_n_value,
+            7: calculation.soil_unit_weight_kn_m3,
+            8: calculation.passive_earth_pressure_coefficient,
+            9: calculation.internal_friction_angle_deg,
+            10: calculation.internal_friction_angle_rad,
+            11: calculation.wall_friction_angle_rad,
+            12: calculation.passive_pressure_angle_rad,
+            13: calculation.foundation_unit_weight_kn_m3,
+            14: calculation.ground_reaction_coefficient_factor,
+            15: calculation.horizontal_ground_reaction_coefficient_n_cm3,
+            16: calculation.horizontal_base_coefficient_n_cm3,
+            17: calculation.deformation_modulus_n_cm2,
+            18: calculation.horizontal_reference_width_cm,
+            19: calculation.vertical_ground_reaction_coefficient_n_cm3,
+            20: calculation.vertical_base_coefficient_n_cm3,
+            21: calculation.deformation_modulus_n_cm2,
+            22: calculation.vertical_reference_width_cm,
+        }
+        if calculation.calculation_method.value == "TRIANGULAR":
+            beta_accuracy_percent = (
+                None
+                if beta.relative_error is None
+                else beta.relative_error * 100.0
+            )
+            beta_check = (
+                "O.K!"
+                if beta.converged
+                and beta_accuracy_percent is not None
+                and beta_accuracy_percent < 0.5
+                else "N.O"
+            )
+            numbered_output = {
+                **common_numbered,
+                23: calculation.foundation_weight_left_value_kn,
+                24: beta.beta_deg,
+                25: beta.beta_rad,
+                26: calculation.half_width_ratio_n,
+                27: calculation.beta_v1,
+                28: calculation.beta_v2,
+                29: calculation.k1,
+                30: calculation.k2,
+                31: calculation.k3,
+                32: calculation.rotation_angle_rad,
+                33: calculation.beta_equation_right_value_kn,
+                34: beta_accuracy_percent,
+                35: beta_check,
+                36: calculation.stability_demand,
+                37: calculation.stability_capacity,
+                38: engineering_note,
+            }
+        else:
+            numbered_output = {
+                **common_numbered,
+                23: calculation.k1,
+                24: calculation.k2,
+                25: calculation.k3,
+                26: calculation.rotation_angle_rad,
+                27: calculation.stability_demand,
+                28: calculation.stability_capacity,
+                29: engineering_note,
+            }
+
+        return {
+            "mapping_status": "NUMBERED_MAPPING_READY",
+            "report_profile": (
+                f"{calculation.caisson_type.value}_"
+                f"{calculation.calculation_method.value}"
+            ),
+            "name": calculation.name,
+            "caisson_type": calculation.caisson_type.value,
+            "calculation_method": calculation.calculation_method.value,
+            "evaluation_height_m": item.evaluated_position_m,
+            "source_wind_case": item.source_wind_case_name,
+            "source_wind_direction_deg": item.source_wind_direction_deg,
+            "input": {
+                "horizontal_load_n": calculation.horizontal_load_n,
+                "combined_moment_nm": calculation.combined_moment_nm,
+                "width_a_mm": calculation.width_a_mm,
+                "width_b_mm": calculation.width_b_mm,
+                "depth_mm": calculation.depth_mm,
+            },
+            "soil_coefficients": {
+                "internal_friction_angle_deg": (
+                    calculation.internal_friction_angle_deg
+                ),
+                "passive_earth_pressure_coefficient": (
+                    calculation.passive_earth_pressure_coefficient
+                ),
+                "deformation_modulus_n_cm2": (
+                    calculation.deformation_modulus_n_cm2
+                ),
+                "horizontal_reference_width_cm": (
+                    calculation.horizontal_reference_width_cm
+                ),
+                "vertical_reference_width_cm": (
+                    calculation.vertical_reference_width_cm
+                ),
+                "horizontal_base_coefficient_n_cm3": (
+                    calculation.horizontal_base_coefficient_n_cm3
+                ),
+                "vertical_base_coefficient_n_cm3": (
+                    calculation.vertical_base_coefficient_n_cm3
+                ),
+                "horizontal_ground_reaction_coefficient_n_cm3": (
+                    calculation.horizontal_ground_reaction_coefficient_n_cm3
+                ),
+                "vertical_ground_reaction_coefficient_n_cm3": (
+                    calculation.vertical_ground_reaction_coefficient_n_cm3
+                ),
+            },
+            "beta_solver": {
+                "beta_rad": beta.beta_rad,
+                "beta_deg": beta.beta_deg,
+                "residual": beta.residual,
+                "relative_error": beta.relative_error,
+                "iteration_count": beta.iteration_count,
+                "converged": beta.converged,
+            },
+            "calculation_values": {
+                "k1": calculation.k1,
+                "k2": calculation.k2,
+                "k3": calculation.k3,
+                "rotation_angle_rad": calculation.rotation_angle_rad,
+                "stability_demand": calculation.stability_demand,
+                "stability_capacity": calculation.stability_capacity,
+            },
+            "safety": {
+                "formula": "h・θ < 2.4・L・γ・(Kp/KH)",
+                "comparison_operator": comparison_operator,
+                "safety_factor": calculation.safety_factor,
+                "limit": 1.0,
+                "status": calculation.status,
+                "engineering_note": engineering_note,
+            },
+            "numbered_output": numbered_output,
+        }
+
+    @classmethod
+    def _opening_part_outputs(cls, source: Standard3OutputSource):
+        return tuple(
+            cls.map_opening_part_result(item)
+            for item in source.opening_part_results
+        )
+
+    @staticmethod
+    def map_opening_part_result(item):
+        """Map one Opening Part result into semantic and report outputs."""
+
+        def build_report_output():
+            """Keep type-specific report mapping local to one result."""
+
+            report_round = DecimalRoundingPolicy().apply
             calculation = item.calculation
             section = calculation.section_properties
             opening_type = {
@@ -140,8 +337,10 @@ class Standard3OutputMapper:
                     f"Unsupported Opening Part moment source: {item.moment_source}"
                 )
             output = {
+                "mapping_status": "NUMBERED_MAPPING_READY",
                 "name": item.opening_part_name,
                 "opening_type": opening_type,
+                "report_profile": f"OPENING_PART_{opening_type}",
                 "evaluation_height_m": item.evaluation_height_m,
                 "moment_source": item.moment_source,
                 "moment_evaluation_height_m": item.moment_evaluation_height_m,
@@ -163,7 +362,71 @@ class Standard3OutputMapper:
                 "geometry": asdict(calculation.geometry),
                 "section_properties": asdict(section),
             }
-            if isinstance(calculation, SmartOpeningPartResult):
+            status_code = _status_code(calculation.status)
+            comparison_operator = "<" if status_code == "OK" else ">="
+            if isinstance(calculation, BoxTypeOpeningPartResult):
+                value = calculation.calculation_input
+                geometry = calculation.geometry
+                output["numbered_output"] = {
+                    1: value.box_width_mm,
+                    2: value.opening_width_mm,
+                    3: value.box_thickness_mm,
+                    4: value.box_dehaba_mm,
+                    # c-h retain full precision in calculation. Only their
+                    # numbered drawing values are formatted to one decimal.
+                    5: report_round(geometry.c_mm, 1),
+                    6: report_round(geometry.d_mm, 1),
+                    7: report_round(geometry.e_mm, 1),
+                    8: value.pole_diameter_mm,
+                    9: value.pole_thickness_mm,
+                    10: geometry.outer_radius_mm,
+                    11: geometry.inner_radius_mm,
+                    12: geometry.opening_half_angle_rad,
+                    13: geometry.box_edge_half_angle_rad,
+                    14: report_round(geometry.h_mm, 1),
+                    15: report_round(geometry.f_mm, 1),
+                    16: report_round(geometry.g_mm, 1),
+                    17: section.combined_ix_cm4,
+                    18: section.combined_iy_cm4,
+                    19: section.section_modulus_zx_cm3,
+                    20: section.section_modulus_zy1_cm3,
+                    21: section.section_modulus_zy2_cm3,
+                    22: engineering_note,
+                    23: section.governing_section_modulus_name,
+                    24: value.max_bending_moment_nm,
+                    25: section.governing_section_modulus_cm3,
+                    26: calculation.bending_stress_n_mm2,
+                    27: comparison_operator,
+                    28: calculation.allowable_bending_n_mm2,
+                    29: _legacy_status_text(status_code),
+                }
+            elif isinstance(calculation, RTypeOpeningPartResult):
+                value = calculation.calculation_input
+                geometry = calculation.geometry
+                output["numbered_output"] = {
+                    1: value.opening_width_mm,
+                    2: geometry.outer_radius_mm,
+                    3: geometry.inner_radius_mm,
+                    4: geometry.opening_half_angle_rad,
+                    5: value.pole_diameter_mm,
+                    6: value.pole_thickness_mm,
+                    7: report_round(geometry.centroid_offset_h_mm, 1),
+                    8: report_round(geometry.g_mm, 1),
+                    9: section.moment_of_inertia_x_cm4,
+                    10: report_round(section.moment_of_inertia_y_cm4, 2),
+                    11: section.section_modulus_x_cm3,
+                    12: section.section_modulus_y1_cm3,
+                    13: section.section_modulus_y2_cm3,
+                    14: engineering_note,
+                    15: section.governing_section_modulus_name,
+                    16: value.max_bending_moment_nm,
+                    17: section.governing_section_modulus_cm3,
+                    18: calculation.bending_stress_n_mm2,
+                    19: comparison_operator,
+                    20: calculation.allowable_bending_n_mm2,
+                    21: _legacy_status_text(status_code),
+                }
+            elif isinstance(calculation, SmartOpeningPartResult):
                 # Mirrors VBA print_smart(0..10); this numbering is local to
                 # the Smart Opening report block, not the main pole report.
                 output["numbered_output"] = {
@@ -179,8 +442,9 @@ class Standard3OutputMapper:
                     10: calculation.bending_stress_n_mm2,
                     11: calculation.safety_factor,
                 }
-            outputs.append(output)
-        return tuple(outputs)
+            return output
+
+        return build_report_output()
 
     @classmethod
     def _baseplate_outputs(cls, source: Standard3OutputSource):

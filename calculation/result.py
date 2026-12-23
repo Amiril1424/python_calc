@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from domain.pole import PoleSectionProperties
 
 if TYPE_CHECKING:
+    from domain.foundation_caisson import FoundationCaissonResult
     from calculation.baseplate.standard_3 import Standard3BaseplateCalculationResult
     from calculation.opening_part.standard_3 import (
         BoxTypeOpeningPartResult,
@@ -537,6 +538,28 @@ class Standard3BaseplateCalculationBundle:
     calculated_evaluated_positions_m: tuple[float, ...]
     evaluated_position_results: tuple[Standard34CalculationResult, ...]
     baseplate_results: tuple[Standard3BaseplateEvaluationResult, ...]
+
+
+@dataclass(frozen=True)
+class Standard3FoundationCaissonEvaluationResult:
+    """One Caisson check using loads at the lowest EvaluatedPosition."""
+
+    evaluated_position_m: float
+    source_wind_case_name: str
+    source_wind_direction_deg: float
+    calculation: "FoundationCaissonResult"
+
+
+@dataclass(frozen=True)
+class Standard3FoundationCaissonCalculationBundle:
+    """d_st=3 structural results and integrated Caisson checks."""
+
+    requested_evaluated_positions_m: tuple[float, ...]
+    calculated_evaluated_positions_m: tuple[float, ...]
+    evaluated_position_results: tuple[Standard34CalculationResult, ...]
+    foundation_caisson_results: tuple[
+        Standard3FoundationCaissonEvaluationResult, ...
+    ]
 
 
 @dataclass(frozen=True)

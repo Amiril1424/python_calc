@@ -42,7 +42,11 @@ class Standard3OutputMapperTests(unittest.TestCase):
         self.assertEqual(len(self.output.arms), 1)
         self.assertEqual(len(self.output.arms[0]["objects"]), 2)
         self.assertEqual(len(self.output.evaluated_positions), 1)
-        self.assertEqual(len(self.output.opening_parts), 2)
+        self.assertEqual(len(self.output.opening_parts), 3)
+        self.assertEqual(
+            {item["opening_type"] for item in self.output.opening_parts},
+            {"BOX", "R_TYPE", "SMART"},
+        )
         self.assertEqual(len(self.output.baseplates), 1)
         self.assertEqual(
             len(self.output.evaluated_positions[0]["load_rows"]),

@@ -1,6 +1,7 @@
 """Factory for complete, explicit design-standard configurations."""
 
 from calculation.baseplate import baseplate_policy_for
+from calculation.foundation_caisson import foundation_caisson_policy_for
 from calculation.opening_part import opening_part_policy_for
 from calculation.rounding import rounding_policy_for
 from calculation.seismic import seismic_policy_for
@@ -110,6 +111,10 @@ class DesignStandardFactory:
             rounding_policy=rounding_policy,
             opening_part_policy=opening_part_policy_for(standard),
             baseplate_policy=baseplate_policy_for(
+                standard,
+                rounding_policy=rounding_policy,
+            ),
+            foundation_caisson_policy=foundation_caisson_policy_for(
                 standard,
                 rounding_policy=rounding_policy,
             ),

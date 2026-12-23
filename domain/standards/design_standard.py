@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from calculation.baseplate import BaseplatePolicy
+from calculation.foundation_caisson import FoundationCaissonPolicy
 from calculation.opening_part import OpeningPartPolicy
 from calculation.rounding import RoundingPolicy
 from calculation.seismic import SeismicPolicy
@@ -27,3 +28,4 @@ class DesignStandard:
     rounding_policy: RoundingPolicy
     opening_part_policy: OpeningPartPolicy
     baseplate_policy: BaseplatePolicy
+    foundation_caisson_policy: FoundationCaissonPolicy
