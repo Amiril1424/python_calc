@@ -29,6 +29,7 @@ class Standard3OutputSource:
     foundation_caisson_results: tuple[
         Standard3FoundationCaissonEvaluationResult, ...
     ] = ()
+    base_elevation_m: float = 0.0
 
 
 @dataclass(frozen=True)

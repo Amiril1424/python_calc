@@ -207,6 +207,9 @@ Private methods hanya detail implementasi mapper dan bukan public API.
   "conditions": {},
   "overhead_wires": [],
   "arms": [],
+  "opening_parts": [],
+  "baseplates": [],
+  "foundation_caissons": [],
   "evaluated_positions": [],
   "numbered_output": {}
 }
@@ -279,7 +282,11 @@ Key penting `objects[]`:
 | `projected_area_m2` | m2 | Directional projected area |
 | `wind_coefficient` | dimensionless | Cf masing-masing object |
 | `wind_load_n` | N | Wind load object |
-| `horizontal_load_distance_m` | m | Jarak ke tumpuan Arm |
+| `horizontal_load_distance_m` | m | Lengan berat: setengah panjang aktual badan Arm atau jarak objek ke tumpuan |
+| `wind_load_distance_m` | m | Lengan angin lokal: setengah panjang terekspos badan Arm atau jarak objek ke tumpuan |
+| `unit_fix_load_n` | N | Beban berat per unit |
+| `unit_front_wind_load_n` | N | Beban angin depan per unit untuk momen lokal Arm |
+| `unit_wind_load_n` | N | Beban angin per unit sesuai arah angin untuk tabel Pole |
 | `moment_due_to_fix_load_nm` | N.m | Local fix-load moment |
 | `moment_due_to_wind_load_nm` | N.m | Local wind moment |
 
@@ -301,7 +308,8 @@ Key penting `totals`:
 
 ### 7.5 `evaluated_positions[]`
 
-Satu entry dibuat untuk setiap evaluation height yang diminta.
+Satu entry dibuat untuk setiap evaluation height yang diminta. Opening Part
+dengan `ACTUAL_OPENING_HEIGHT` dapat menambahkan titik evaluasi tersendiri.
 
 Bagian utama:
 
@@ -313,18 +321,55 @@ Bagian utama:
 `load_rows[]` dapat berisi:
 
 ```text
-ARM
 DIRECT_OBJECT
 OVERHEAD_WIRE
+ARM
 POLE
 ```
 
 Urutan report saat ini:
 
-1. seluruh ArmPart;
-2. seluruh Direct Object;
-3. seluruh OHW;
+1. seluruh Direct Object;
+2. seluruh OHW;
+3. seluruh ArmPart;
 4. seluruh active Pole dari atas ke bawah.
+
+Di setiap kelompok, urutkan dari elevasi tertinggi ke terendah. Jika dua
+ArmPart memiliki tinggi sama, keduanya tetap mendapat baris masing-masing.
+Nomor P mengikuti urutan tabel, sedangkan nomor H mengikuti schematic.
+
+### Persamaan momen d_st 3
+
+Lihat [panduan persamaan momen untuk backend](standard_3_equations.md) untuk
+contoh endpoint, JSON, aturan simbol, dan verifikasi tiap titik evaluasi.
+
+Gunakan `equations` pada objek berikut:
+
+| Lokasi | Isi |
+|---|---|
+| `arms[].equations` | `fix_load` (Mw) dan `wind` (Mp) di tumpuan Arm |
+| `evaluated_positions[].equations` | `wind` (Mp) untuk beban angin biasa, tanpa tension OHW dan momen berat Arm |
+| `opening_parts[].equations` | Persamaan posisi yang dipilih oleh `moment_evaluation_height_m` |
+
+Setiap blok berisi `dimensions_m` dan persamaan dengan `text`, `terms[]`,
+serta `moment_nm`. Tiap suku menyertakan `symbol`, `name`, `quantity`,
+`unit_load_n`, `lever`, `lever_m`, `moment_nm`, dan `text`.
+Untuk tabel gunakan `unit_wind_load_n` dan `unit_fix_load_n` sebagai beban
+per unit. `wind_load_n` dan `fix_load_n` sudah termasuk kuantitas. Untuk
+momen lokal Arm, P memakai beban depan `unit_front_wind_load_n`; di pole
+gunakan beban sesuai arah angin.
+
+Contoh: `Mw1 = W1·L1/2 + 2·W2·L2` dan `Mp1 = P1·L1′/2 + 2·P2·L2`.
+L adalah panjang penuh Arm, L′ panjang terekspos. Jika sama, keduanya
+memakai L. Pada single taper 10 m dengan Opening Part 0,45 m, H1′ = 4,333 m
+dari GL dan H2′ = 4,156 m dari Opening Part. Gunakan `P1·H2′` di titik itu,
+tanpa mengurangi H2 lagi. Pada beberapa segmen, gunakan dimensi dari halaman
+yang bersangkutan, misalnya `P2·(H3′ + H4 − H9)`.
+
+Jangan hitung ulang total dari teks. Engine membulatkan momen per suku
+sebelum penjumlahan. Pada contoh lima segmen WS74228-003, Python menghasilkan
+272,5 dan 1.496,0 N·m untuk dua titik pertama, dibandingkan 272,3 dan
+1.496,1 N·m pada PDF. Tiga titik berikutnya sama.
 
 Jumlah row mengikuti input. Frontend wajib mengulang array ini dan tidak boleh
 mengasumsikan selalu empat baris.
@@ -428,6 +473,10 @@ Jika satu Arm mempunyai lebih banyak AO, frontend harus menggunakan
 | 79-82 | Wind-load quantity |
 | 83-86 | Total wind load per row |
 | 87 | Total ordinary wind load |
+
+Adapter `numbered_output` 1–100 tetap memakai urutan template Case 3 lama.
+Jangan memasangkan nomor ini dengan persamaan dinamis. Gunakan `load_rows`
+dan `equations` dari posisi yang sama.
 
 Area dan Cf pada setiap row `ARM` harus blank/`null`. Untuk template yang
 mempunyai lebih dari empat row, gunakan `evaluated_positions[].load_rows[]`.

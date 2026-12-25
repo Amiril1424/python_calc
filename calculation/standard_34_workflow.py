@@ -630,6 +630,8 @@ class Standard34CalculationWorkflow:
                 CalculationValueType.LOAD,
             ),
             combined_wind_moment_x_nm=combined_x,
+            ordinary_wind_moment_x_nm=wind_moment_x,
+            wire_tension_moment_y_nm=wire.total_wind_tension_moment_y_nm,
             combined_wind_moment_y_nm=combined_y,
             combined_wind_moment_nm=combined_moment,
             bending_stress=stress,

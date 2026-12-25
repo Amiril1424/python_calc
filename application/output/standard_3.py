@@ -24,6 +24,7 @@ from domain.baseplate import (
 from domain.standards import DesignStandardCode
 
 from .models import Standard3Output, Standard3OutputSource
+from .equations import ArmEquations, PoleEquations
 
 
 def _status_code(display_status: str) -> str:
@@ -70,10 +71,15 @@ class Standard3OutputMapper:
         opening_parts = self._opening_part_outputs(source)
         baseplates = self._baseplate_outputs(source)
         foundation_caissons = self._foundation_caisson_outputs(source)
+        pole_equations = PoleEquations(source)
         positions = tuple(
-            self._evaluated_position_output(result)
+            self._evaluated_position_output(result, pole_equations)
             for result in source.calculation_results
         )
+        by_height = {p["evaluated_position_m"]: p for p in positions}
+        for opening in opening_parts:
+            position = by_height[opening["moment_evaluation_height_m"]]
+            opening["equations"] = position["equations"]
         numbered = self._numbered_output(
             source=source,
             first=first,
@@ -620,17 +626,23 @@ class Standard3OutputMapper:
     def _arm_outputs(self, source):
         if source.arm_assembly is None:
             return ()
-        result_by_name = {}
-        for calculation in source.calculation_results:
-            if calculation.arm_aggregation is None:
-                continue
-            for result in calculation.arm_aggregation.arm_results:
-                result_by_name.setdefault(result.arm_name, result)
+        # The lowest evaluation contains every active arm, in input order.
+        # Match by position, not name: two separate arms may share a title.
+        lowest = min(source.calculation_results, key=lambda item: item.evaluated_position_m)
+        if lowest.arm_aggregation is None:
+            return ()
+        active_parts = (
+            part for part in source.arm_assembly.arm_parts
+            if part.arm.installation_height_m >= lowest.evaluated_position_m
+        )
         outputs = []
-        for part in source.arm_assembly.arm_parts:
-            result = result_by_name.get(part.arm.name)
-            if result is None:
-                continue
+        equations = ArmEquations()
+        parts = sorted(
+            zip(active_parts, lowest.arm_aggregation.arm_results, strict=True),
+            key=lambda pair: pair[0].arm.installation_height_m,
+            reverse=True,
+        )
+        for part, result in parts:
             objects = tuple(
                 self._arm_object_output(part, object_result)
                 for object_result in result.object_results
@@ -659,7 +671,9 @@ class Standard3OutputMapper:
                 "objects": objects,
                 "totals": {
                     "fix_load_n": result.total_fix_load_n,
-                    "wind_load_n": sum(item["wind_load_n"] for item in objects),
+                    "wind_load_n": self.rounding.apply(
+                        sum(item["wind_load_n"] for item in objects), CalculationValueType.LOAD
+                    ),
                     "moment_due_to_fix_load_nm": result.total_fix_load_moment_at_arm_support_nm,
                     "moment_due_to_wind_load_nm": result.total_wind_moment_at_arm_support_nm,
                     "combined_moment_nm": safety.moment_nm,
@@ -671,6 +685,7 @@ class Standard3OutputMapper:
                     "status_display": safety.status,
                 },
             })
+            outputs[-1]["equations"] = equations.build(outputs[-1], len(outputs))
         return tuple(outputs)
 
     def _arm_object_output(self, part: ArmPart, result):
@@ -692,27 +707,42 @@ class Standard3OutputMapper:
             "wind_coefficient": coefficient,
             "wind_load_n": direction.wind_load_n,
             "horizontal_load_distance_m": result.horizontal_load_distance_m,
+            "wind_load_distance_m": result.wind_load_distance_m,
+            "unit_fix_load_n": result.fix_load_n / quantity,
+            "unit_front_wind_load_n": result.front_wind_load_n / quantity,
+            "unit_wind_load_n": direction.wind_load_n / quantity,
             "moment_due_to_fix_load_nm": result.fix_load_moment_at_arm_support_nm,
             "moment_due_to_wind_load_nm": result.wind_moment_at_arm_support_nm,
         }
 
-    def _evaluated_position_output(self, result: Standard34CalculationResult):
+    def _evaluated_position_output(self, result: Standard34CalculationResult, equations):
         direction = result.direction_results[0]
         load_rows = []
         if result.arm_aggregation is not None:
-            arm_direction = result.arm_aggregation.directional_totals[0]
             for arm in result.arm_aggregation.arm_results:
+                inputs = [obj.directional_results[0] for obj in arm.object_results]
                 load_rows.append({
                     "source_type": "ARM",
                     "name": arm.arm_name,
                     "quantity": 1,
                     "fix_load_n": arm.total_fix_load_n,
-                    "wind_load_n": arm_direction.total_wind_load_n,
+                    "wind_load_n": self.rounding.apply(
+                        sum(obj.wind_load_n for obj in inputs), CalculationValueType.LOAD
+                    ),
+                    "wind_moment_nm": self.rounding.apply(
+                        sum(obj.wind_moment_at_pole_x_nm for obj in inputs),
+                        CalculationValueType.MOMENT,
+                    ),
+                    "elevation_m": arm.installation_height_m,
+                    "load_center_height_m": arm.object_results[0].load_center_height_m,
                 })
         for item in result.direct_object_aggregation.direct_object_results:
             directional = item.directional_results[0]
             load_rows.append({
                 "source_type": "DIRECT_OBJECT",
+                "elevation_m": item.elevation_m,
+                "load_center_height_m": item.load_center_height_m,
+                "wind_moment_nm": directional.wind_moment_nm,
                 "name": item.object_name,
                 "quantity": item.quantity,
                 "fix_load_n": item.fix_load_n,
@@ -724,6 +754,9 @@ class Standard3OutputMapper:
             directional = item.directional_results[0]
             load_rows.append({
                 "source_type": "OVERHEAD_WIRE",
+                "elevation_m": item.elevation_m,
+                "load_center_height_m": item.load_center_height_m,
+                "wind_moment_nm": directional.wind_moment_nm,
                 "name": item.wire_name,
                 "quantity": 1,
                 "fix_load_n": item.fix_load_n,
@@ -735,6 +768,7 @@ class Standard3OutputMapper:
             directional = item.directional_results[0]
             load_rows.append({
                 "source_type": "POLE",
+                "elevation_m": item.geometry.active_top_m,
                 "name": item.geometry.pole_name,
                 "quantity": 1,
                 "fix_load_n": item.fix_load_n,
@@ -744,6 +778,11 @@ class Standard3OutputMapper:
                 "load_center_height_m": item.geometry.load_center_height_m,
                 "wind_moment_nm": item.wind_moment_nm,
             })
+        order = {"DIRECT_OBJECT": 0, "OVERHEAD_WIRE": 1, "ARM": 2, "POLE": 3}
+        load_rows.sort(key=lambda row: (order[row["source_type"]], -row["elevation_m"]))
+        for row in load_rows:
+            row["unit_wind_load_n"] = row["wind_load_n"] / row["quantity"]
+            row["unit_fix_load_n"] = row["fix_load_n"] / row["quantity"]
         stress = direction.bending_stress
         return {
             "evaluated_position_m": result.evaluated_position_m,
@@ -753,6 +792,7 @@ class Standard3OutputMapper:
             "thickness_mm": result.section_properties.thickness_mm,
             "section_modulus_cm3": result.section_properties.section_modulus_cm3,
             "load_rows": tuple(load_rows),
+            "equations": equations.build(result, load_rows),
             "totals": {
                 "vertical_fix_load_n": result.total_fix_load_n,
                 "ordinary_wind_load_n": direction.total_wind_load_n,
@@ -764,13 +804,8 @@ class Standard3OutputMapper:
                         for item in result.arm_aggregation.arm_results
                     )
                 ),
-                "ordinary_wind_moment_nm": direction.combined_wind_moment_x_nm,
-                "wire_tension_moment_nm": abs(direction.combined_wind_moment_y_nm) - (
-                    0.0 if result.arm_aggregation is None else sum(
-                        item.total_fix_load_moment_at_arm_support_nm
-                        for item in result.arm_aggregation.arm_results
-                    )
-                ),
+                "ordinary_wind_moment_nm": direction.ordinary_wind_moment_x_nm,
+                "wire_tension_moment_nm": abs(direction.wire_tension_moment_y_nm),
                 "combined_moment_nm": direction.combined_wind_moment_nm,
                 "bending_stress_n_mm2": stress.bending_stress_n_mm2,
                 "allowable_stress_n_mm2": stress.short_term_allowable_bending_n_mm2,
@@ -812,13 +847,13 @@ class Standard3OutputMapper:
                 17: arm["diameter_mm"], 18: arm["thickness_mm"],
                 19: arm["material"], 20: arm["specification"]["section_modulus_cm3"],
                 21: body["name"], 22: None if mounted is None else mounted["name"],
-                23: body["fix_load_n"], 24: None if mounted is None else mounted["fix_load_n"],
+                23: body["unit_fix_load_n"], 24: None if mounted is None else mounted["unit_fix_load_n"],
                 25: body["quantity"], 26: None if mounted is None else mounted["quantity"],
                 27: body["fix_load_n"], 28: None if mounted is None else mounted["fix_load_n"],
                 29: total["fix_load_n"], 30: body["projected_area_m2"],
                 31: None if mounted is None else mounted["projected_area_m2"],
                 32: body["wind_coefficient"], 33: None if mounted is None else mounted["wind_coefficient"],
-                34: body["wind_load_n"], 35: None if mounted is None else mounted["wind_load_n"],
+                34: body["unit_wind_load_n"], 35: None if mounted is None else mounted["unit_wind_load_n"],
                 36: body["quantity"], 37: None if mounted is None else mounted["quantity"],
                 38: body["wind_load_n"], 39: None if mounted is None else mounted["wind_load_n"],
                 40: total["wind_load_n"], 41: total["moment_due_to_fix_load_nm"],
@@ -828,7 +863,7 @@ class Standard3OutputMapper:
                 48: _legacy_limit_text(arm_status),
                 49: _legacy_status_text(arm_status),
             })
-        position = positions[-1]
+        position = min(positions, key=lambda item: item["evaluated_position_m"])
         totals = position["totals"]
         numbered.update({
             50: position["diameter_mm"], 51: position["thickness_mm"],
@@ -849,14 +884,16 @@ class Standard3OutputMapper:
             99: totals["resultant_horizontal_load_n"],
             100: totals["combined_moment_nm"],
         })
-        slots = position["load_rows"][:4]
+        # The original Case 3 PDF has fixed slots, independent of the new table.
+        legacy_order = {"ARM": 0, "DIRECT_OBJECT": 1, "OVERHEAD_WIRE": 2, "POLE": 3}
+        slots = sorted(position["load_rows"], key=lambda row: legacy_order[row["source_type"]])[:4]
         for index, row in enumerate(slots):
-            numbered[54 + index] = row["fix_load_n"]
+            numbered[54 + index] = row["unit_fix_load_n"]
             numbered[58 + index] = row["quantity"]
             numbered[62 + index] = row["fix_load_n"]
             numbered[67 + index] = row.get("projected_area_m2")
             numbered[71 + index] = row.get("wind_coefficient")
-            numbered[75 + index] = row["wind_load_n"]
+            numbered[75 + index] = row["unit_wind_load_n"]
             numbered[79 + index] = row["quantity"]
             numbered[83 + index] = row["wind_load_n"]
         return numbered

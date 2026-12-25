@@ -316,11 +316,21 @@ class ArmPartCalculator:
             CalculationValueType.LOAD,
         )
         distance = arm_object.horizontal_load_distance_m
+        # d_st 3: the body weight acts at the full-length centre. Only the
+        # exposed length contributes to the body's local wind moment.
+        wind_distance = distance
+        if (
+            object_index == 0
+            and self.design_standard.code is DesignStandardCode.OLD_LIGHTING_POLE
+        ):
+            wind_distance = self.rounding.apply(
+                arm.exposed_length_m / 2, CalculationValueType.LOAD_CENTER_HEIGHT
+            )
         fix_moment = self.rounding.apply(
             fix_load * distance, CalculationValueType.MOMENT
         )
         wind_moment = self.rounding.apply(
-            front_wind_load * distance, CalculationValueType.MOMENT
+            front_wind_load * wind_distance, CalculationValueType.MOMENT
         )
         seismic_moment = self.rounding.apply(
             seismic_load * distance, CalculationValueType.MOMENT
@@ -348,6 +358,7 @@ class ArmPartCalculator:
             object_type=arm_object.object_type.value,
             load_center_height_m=load_center_height,
             horizontal_load_distance_m=distance,
+            wind_load_distance_m=wind_distance,
             mass_kg=arm_object.total_mass_kg(),
             fix_load_n=fix_load,
             seismic_load_n=seismic_load,

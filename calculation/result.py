@@ -96,6 +96,7 @@ class ArmObjectCalculationResult:
     seismic_moment_at_arm_support_nm: float
     seismic_moment_at_pole_nm: float
     directional_results: tuple[ArmObjectDirectionalResult, ...]
+    wind_load_distance_m: float | None = None
 
 
 @dataclass(frozen=True)
@@ -472,6 +473,8 @@ class Standard34DirectionResult:
     combined_wind_moment_y_nm: float
     combined_wind_moment_nm: float
     bending_stress: "SimpleBendingStressResult"
+    ordinary_wind_moment_x_nm: float = 0.0
+    wire_tension_moment_y_nm: float = 0.0
 
 
 @dataclass(frozen=True)

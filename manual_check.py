@@ -619,7 +619,9 @@ def build_manual_output(selected_d_st: int = SELECTED_D_ST):
         baseplate_bundle = service.calculate_with_baseplates(
             scenario.evaluated_positions_m
         )
-        results = baseplate_bundle.evaluated_position_results
+        # Keep additional evaluation points requested by the opening workflow.
+        if not opening_part_results:
+            results = baseplate_bundle.evaluated_position_results
         baseplate_results = baseplate_bundle.baseplate_results
     mapper = StandardOutputMapperFactory.create(scenario.design_standard)
     if scenario.design_standard == 3:
@@ -631,6 +633,7 @@ def build_manual_output(selected_d_st: int = SELECTED_D_ST):
                 overhead_wires=scenario.overhead_wires,
                 arm_assembly=scenario.arm_assembly,
                 opening_part_results=opening_part_results,
+                base_elevation_m=scenario.base_elevation_m,
                 baseplate_results=baseplate_results,
             )
         )
